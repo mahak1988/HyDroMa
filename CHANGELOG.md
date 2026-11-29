@@ -38,6 +38,13 @@ Dates are UTC.
 - `docs/adr/ADR-0014-mrv-territory-restoration.md` — decision record with
   options, consequences and non-goals (no tradeable carbon, no monetary claims,
   no scientific-validation claim).
+- **CI proposal** delivered as `docs/workflows/verify.yml.proposed` — the GitHub
+  integration lacks the `workflows` permission, so `.github/workflows/verify.yml`
+  itself cannot be edited by the agent (the same limitation the 2026-11-28
+  standardization wave recorded). The proposal adds `check:arch` and `test:arch`
+  steps (they previously ran only in the local `pnpm run verify` chain) and a
+  new `ai-workforce-python` job running the 99-test governance suite. Owner
+  action: move the proposal into `.github/workflows/verify.yml`.
 
 ### Changed
 
@@ -56,10 +63,6 @@ Dates are UTC.
   removed. Evidence: the 159-test pre-wave API suite passes unchanged.
 - `services/api/src/db.mjs`: additive migration `12_mrv_and_territories`
   (6 MRV tables + `territories` + indexes); SCHEMA and MIGRATIONS kept in sync.
-- `.github/workflows/verify.yml`: `check:arch` and `test:arch` added as CI
-  steps (they previously ran only in the local `pnpm run verify` chain) and a
-  new `ai-workforce-python` job runs the 99-test governance suite — closing the
-  corresponding `blueprint-track` follow-ups.
 - `docs/blueprint/GOALS-STATUS-MATRIX.md` → v4: G01 (Territory Registry added),
   G03 (DESIGNED → IMPLEMENTED for the workflow gates, no real project yet),
   G10 (MRV subsystem implemented, no real data yet) with reproducible

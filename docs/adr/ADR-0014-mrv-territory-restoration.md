@@ -12,6 +12,7 @@
   G10 DESIGNED), `docs/blueprint/GOALS-STATUS-MATRIX.md`,
   `docs/blueprint/ROADMAP-ALIGNMENT.md` (phase 10, priorities 1/5/6),
   `services/api/src/db.mjs`, `services/api/src/server.mjs`,
+  `docs/workflows/verify.yml.proposed` (CI update delivered as a proposal),
   `AGENTS.md` (no real financial operations in this phase).
 
 ## Context
@@ -73,9 +74,12 @@ never scientific validation or a tradeable carbon credit (§21.5).
    accepted for backward compatibility with the existing platform relationships), a
    registered baseline before `planned → active`, and an issued (or verified) MRV report
    before `active → completed`. Standard projects pass through unchanged.
-5. **Wire the missing CI gates** (`check:arch`, `test:arch`) into `verify.yml` and add a
-   dedicated `ai-workforce-python` job, closing the corresponding `blueprint-track`
-   follow-ups from the 2026-11-29 standardization wave.
+5. **Deliver the missing CI gates** (`check:arch`, `test:arch`) and a dedicated
+   `ai-workforce-python` job as `docs/workflows/verify.yml.proposed` — editing workflow
+   files requires the `workflows` permission this integration does not hold (the same
+   limitation the 2026-11-28 standardization wave recorded), so moving the proposal
+   into `.github/workflows/verify.yml` is an owner action that closes the
+   corresponding `blueprint-track` follow-ups.
 
 ## Consequences
 
