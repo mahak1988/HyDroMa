@@ -6,6 +6,96 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-11-29 — Vertical Slice 1 witness, exec-worker alignment and the ai-workforce guardrail (prepared on `program/slice1-witness-r1` over main `ef9a33b8`)
+
+### Added
+
+- **`services/api/tests/slice1-witness.test.mjs`** — the reproducible
+  end-to-end witness for Vertical Slice 1 (roadmap priority 2): Organization →
+  Territory Registry (§8, GeoJSON) → Farm → crop-cycle workflow →
+  unit-canonicalised environmental observations → dataset assembly
+  (coverage/readiness/provenance) → dataset-bound scientific run (immutable
+  snapshot + fingerprints) → **real engine execution** (the engine's own
+  stdlib-only Python worker, spawned exactly like production via
+  `NOJIN_HYDROMA_PYTHON`, default `python3`) → MRV indicator →
+  `scientific_run` evidence citing the run id and manifest fingerprint →
+  report issue → independent verification (§21.4) → tenant isolation →
+  audit-trail coverage. Honesty guards are asserted inside the witness:
+  every scientific artifact stays `NOT_VALIDATED`, software maturity stays
+  unset, run completion stays gateway-owned, and the report author/issuer
+  cannot verify their own report.
+- **`engines/hydroma/tests/test_exec_worker.py`** — worker-registry contract
+  tests guarding the exec-worker fixes below (versions sourced from the model
+  modules, canonical dotted ids accepted, unknown model/version/input refused,
+  NOT_VALIDATED banner preserved).
+
+### Changed
+
+- `engines/hydroma/hydroma/exec_worker.py`: the worker's model registry now
+  sources expected versions from the model modules themselves
+  (`FAO56_ET0_MODEL["version"]`, `WATER_BALANCE_MODEL["version"]`) instead of
+  a literal pin, and accepts the canonical dotted ids declared by
+  `GET /v1/models` as aliases of the short worker ids. These two misalignments
+  made every `/v1/hydroma/runs/:id/execute` call for the registry's canonical
+  model (`eco-nojin.hydroma.water-balance@1.1.0`) fail with
+  `unsupported_model`/`unsupported_version` even though the engine module
+  itself supports it. Full engine regression suite passes unchanged.
+- `scripts/architecture-guardrails.mjs` (+ tests): new rule **R3** — the
+  `check:arch` gate now scans `engines/ai-workforce` Python files and refuses
+  imports of apps/services/packages/contracts/architecture/archive/lab/brand/
+  src, path-style imports of other engines, and relative imports that escape
+  the `ai_workforce` package (the engine's own pytest suite continues to
+  enforce the strict stdlib-only audit). Guardrails scan count rises
+  30 → 38 files; `test:arch` 11 → 14 tests.
+- `docs/blueprint/ROADMAP-ALIGNMENT.md` → v4: priority 2 marked done (the
+  witness), Vertical Slices 1/6 and phases 4/10/11 updated — including fixing
+  the stale phase-11 row that still described ai-workforce as
+  "documents only" (ADR-0013 implemented the governance layer).
+- `docs/blueprint/GOALS-STATUS-MATRIX.md` → v5: the engineering-VERIFIED
+  table gains the end-to-end witness row and the exec-worker contract tests.
+
+### Attempted but blocked (recorded honestly)
+
+- Applying `docs/workflows/verify.yml.proposed` into
+  `.github/workflows/verify.yml` (the `check:arch`/`test:arch` CI steps and
+  the `ai-workforce-python` job) was attempted in this session and is still
+  refused by the GitHub integration's missing `workflows` permission
+  (`403 Resource not accessible by integration` on any workflow-file write).
+  The proposal file stays in place; moving it into the workflow remains an
+  owner action, exactly as recorded by the 2026-11-28 standardization wave
+  and ADR-0014.
+
+### Findings recorded (not silently fixed)
+
+- **Mapping shape vs worker contract.** The dataset `model-input` mapping
+  produces dataset-shaped **series** (`MODEL_MAPPINGS`), while both exec-worker
+  models (`fao56_et0`, `water_balance`) gate **scalar period quantities** at
+  their validate boundary (plain numbers, same convention as the HTTP-gateway
+  inputs). `/execute` therefore (by design) requires an explicit scalar
+  `modelInput` and uses the dataset only as the provenance snapshot.
+  Reconciling the two shapes (worker accepting series, or mapping aggregating
+  to period scalars) is a contract decision left to the owner (`contracts/`
+  stabilization, roadmap priority 1 remainder).
+- **API-side dotted-id mapping alias (prepared follow-up).** The worker now
+  accepts the canonical dotted registry id, but `MODEL_MAPPINGS` in
+  `services/api/src/server.mjs` still keys the short ids only, so a run
+  created with the registry's dotted id cannot yet bind a dataset snapshot at
+  the API layer (422 `mapping_failed`); runs use the short worker id until the
+  two-line alias is added. Deliberately left unimplemented this wave to avoid
+  a large core-file rewrite without review; the witness covers the dotted-id
+  path at the worker boundary instead.
+
+### Evidence (local run, 2026-11-29, on main `ef9a33b8`)
+
+- `node --test services/api/tests/*.test.mjs` → 166 pass / 0 fail / 4 skipped
+  (the skips are the pre-existing opt-in engine-real/exec-worker suites).
+- `python3 -m pytest engines/hydroma/tests` → full regression green
+  (including the new `test_exec_worker.py`).
+- `node scripts/architecture-guardrails.mjs` → OK, 38 files scanned.
+- `node --test scripts/architecture-guardrails.test.mjs scripts/check-tokens.test.mjs`
+  → 14 pass / 0 fail.
+- `python3 -m pytest engines/ai-workforce/tests` → 99/99 (untouched).
+
 ## [Unreleased] — 2026-11-29 — MRV subsystem, Territory Registry and restoration gates (prepared on `program/mrv-territory-r1` over main `caf3330`; ADR-0014)
 
 ### Added

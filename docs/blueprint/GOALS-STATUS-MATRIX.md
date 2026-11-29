@@ -1,6 +1,6 @@
 # ماتریس وضعیت اهداف کلان (G01–G16)
 
-**Status:** ACTIVE — نسخه چهارم، بروزرسانی‌شده پس از موج MRV/سرزمین ۲۰۲۶-۱۱-۲۹ (زیرسیستم MRV، Territory Registry و گیت‌های پروژه احیایی طبق ADR-0014؛ نسخه سوم پس از موج توسعه موتورها، نسخه دوم پس از موج پیاده‌سازی ۲۰۲۶-۱۱-۲۸ روی کامیت 01782c1f)
+**Status:** ACTIVE — نسخه پنجم، بروزرسانی‌شده پس از موج شاهد سرتاسری ۲۰۲۶-۱۱-۲۹ (آزمون شاهد Slice ۱ با اجرای واقعی موتور، هم‌ترازی exec-worker با رجیستری مدل، گیت R3 نگهبان معماری برای ai-workforce؛ نسخه چهارم پس از موج MRV/سرزمین طبق ADR-0014؛ نسخه سوم پس از موج توسعه موتورها، نسخه دوم پس از موج پیاده‌سازی ۲۰۲۶-۱۱-۲۸ روی کامیت 01782c1f)
 **تاریخ:** 2026-11-29
 **مرجع:** `ECO-NOJIN-MASTER-BLUEPRINT-v1.0.md` بخش سوم (اهداف) و بخش بیست‌وپنجم (وضعیت واقعی)
 **مقیاس وضعیت:** `VISION` / `DESIGNED` / `IMPLEMENTED` / `VERIFIED` (تعریف در README همین پوشه)
@@ -9,9 +9,10 @@
 > هماهنگ بود، نسخه دوم موج پیاده‌سازی ۲۰۲۶-۱۱-۲۸ (کامیت 01782c1f: بخش‌های کشاورزی، جوامع،
 > سرزمین، پروژه‌ها و پاداش در پلتفرم؛ EngineGateway و اجرای موتور در services/api؛ ~۳۰ ماژول
 > جدید در موتور HyDroMA؛ سرویس EDI؛ زیرساخت آزمون lab/)، نسخه سوم موج توسعه
-> موتورها ۲۰۲۶-۱۱-۲۹ (پیاده‌سازی و آزمون لایه حکمرانی ai-workforce طبق ADR-0013) و این نسخه،
-> موج MRV/سرزمین ۲۰۲۶-۱۱-۲۹ (زیرسیستم MRV، Territory Registry و گیت‌های پروژه احیایی در
-> services/api طبق ADR-0014) را نیز اضافه می‌کند. ادعای هر وضعیت باید با ستون «شاهد» قابل بازرسی باشد. هیچ مدل علمی در این
+> موتورها ۲۰۲۶-۱۱-۲۹ (پیاده‌سازی و آزمون لایه حکمرانی ai-workforce طبق ADR-0013)، نسخه چهارم
+> موج MRV/سرزمین (ADR-0014) و این نسخه، موج شاهد سرتاسری ۲۰۲۶-۱۱-۲۹ (آزمون شاهد Slice ۱ با اجرای
+> واقعی موتور و MRV تا verification مستقل؛ هم‌ترازی exec-worker با رجیستری مدل؛ گیت R3 برای
+> ai-workforce) را نیز اضافه می‌کند. ادعای هر وضعیت باید با ستون «شاهد» قابل بازرسی باشد. هیچ مدل علمی در این
 > مخزن اعتبارسنجی علمی‌شده نیست؛ وضعیت علمی همه مدل‌ها `NOT_VALIDATED` است و با وضعیت
 > نرم‌افزاری قابلیت‌ها اشتباه گرفته نمی‌شود. هیچ عامل هوشمندی در این مرحله به ابزار یا
 > ارائه‌دهنده LLM متصل نیست؛ صفحه اجرای ai-workforce `NOT_ACTIVE` است و هیچ گزارش MRV صادرشده‌ای اعتبار کربن قابل معامله تولید نمی‌کند.
@@ -40,11 +41,12 @@
 | قابلیت | شاهد قابل تکرار |
 |---|---|
 | گیت‌های CI: typecheck، oxlint، مرزهای معماری، توکن‌های طراحی، سازگاری apps.json، تست‌های واحد، تست‌های API (اکنون کل پوشه شامل امنیت، rate-limit، tenant-isolation، cookie، cors)، build همه اپ‌ها | `.github/workflows/verify.yml` روی هر push به main و هر PR |
-| مجموعه رگرسیون Python موتور HyDroMA (شامل آزمون‌های `connect` با transport جعلی آفلاین و مرزهای هسته) | job دوم verify.yml: `pip install -e "engines/hydroma[api,test]"` + `pytest engines/hydroma/tests` |
+| مجموعه رگرسیون Python موتور HyDroMA (شامل آزمون‌های `connect` با transport جعلی آفلاین و مرزهای هسته) | job دوم verify.yml: `pip install -e "engines/hydroma[api,test]"` + `pytest engines/hydroma/tests`؛ **جدید (این موج):** آزمون قرارداد exec-worker (`test_exec_worker.py`: نسخه‌ها از ماژول مدل، پذیرش id نقطه‌دار رجیستری، بنر NOT_VALIDATED) |
 | مجموعه آزمون لایه حکمرانی ai-workforce (۹۹ آزمون pytest) | `pip install -e engines/ai-workforce` + `pytest engines/ai-workforce/tests` — اجرای محلی ۲۰۲۶-۱۱-۲۹: ۹۹/۹۹؛ افزودن job اختصاصی CI در پیشنهاد `docs/workflows/verify.yml.proposed` تحویل شده است (ادغام در CI نیازمند مجوز `workflows` — اقدام مالک) |
 | دسترس‌پذیری (a11y) با axe و پوشش e2e بخش‌های جدید | گیت a11y و مجموعه e2e پلتفرم در CI/محلی |
 | گیت‌های معماری و توکن در زنجیره verify (شامل `check:arch` و `test:arch`) | `package.json` → `pnpm run verify` (محلی، سبز)؛ گیت‌های معمارانه در CI نیازمند مجوز `workflows` هستند — نسخه پیشنهادی verify.yml در `docs/workflows/verify.yml.proposed` تحویل شده و انتقال آن به `.github/workflows/verify.yml` اقدام مالک است |
 | مجموعه آزمون MRV و Territory Registry (۱۱ آزمون node:test شامل گیت‌های احیایی، استقلال بازبین و جداسازی مستأجر) | `node --test services/api/tests/mrv.test.mjs services/api/tests/territories.test.mjs`؛ اجرای محلی ۲۰۲۶-۱۱-۲۹ + کل مجموعه API: ۱۶۵ پاس / ۰ خطا |
+| آزمون شاهد سرتاسری Vertical Slice ۱ (زنجیره کامل با اجرای واقعی موتور تا verification مستقل MRV) | `node --test services/api/tests/slice1-witness.test.mjs` — اجرای محلی ۲۰۲۶-۱۱-۲۹: سبز (۴۶۵ms)؛ کل مجموعه API پس از این موج: ۱۶۶ پاس / ۰ خطا؛ جزئیات و یافته‌ها در `docs/reports/2026-11-29-slice1-witness-and-guardrails-report.md` |
 
 ## قابلیت‌هایی که VERIFIED نیستند و نباید VERIFIED معرفی شوند
 

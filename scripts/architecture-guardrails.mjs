@@ -5,6 +5,12 @@
 //      packages (@eco-nojin/*), backend (services/*), or escape its own tree.
 //   R2 Backend independence: services/* must NOT import apps/*, frontend
 //      packages (@eco-nojin/*), or engines/*.
+//   R3 ai-workforce independence (2026-11-29): engines/ai-workforce Python
+//      files must NOT import apps/*, services/*, frontend packages, other
+//      engines (engines.*), or escape their own tree. The engine's own pytest
+//      suite additionally enforces a strict stdlib-only import audit
+//      (tests/test_boundaries.py); this rule gives the JS-side check:arch
+//      gate the same visibility it already has for HyDroMA and the backend.
 // Deterministic: exit 1 on violation, 0 otherwise. No new dependencies.
 // Usage: node scripts/architecture-guardrails.mjs [root]
 import { readdir, readFile } from "node:fs/promises";
@@ -13,10 +19,14 @@ import { pathToFileURL } from "node:url";
 
 const SKIP = new Set(["node_modules", "dist", "build", "out", "coverage", "artifacts", ".next", ".turbo", ".vite", "temp", "tmp", "tests", "__tests__"]);
 const CODE_RE = /\.(ts|tsx|mts|js|mjs)$/u;
+const PY_RE = /\.py$/u;
 const IMPORT_RE =
   /(?:import|export)[^'"]*?from\s*["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)|require\(\s*["']([^"']+)["']\s*\)|import\s+["']([^"']+)["']/gu;
+// Top-level Python import clauses: `import x[.y]`, `from x import y`,
+// `from . import y`, `from .x import y` (leading dots captured verbatim).
+const PY_IMPORT_RE = /^\s*(?:from|import)\s+([.A-Za-z_][\w.]*)/u;
 
-async function walk(dir) {
+async function walk(dir, fileRe) {
   const out = [];
   let entries;
   try {
@@ -27,15 +37,22 @@ async function walk(dir) {
   for (const entry of entries) {
     if (SKIP.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...(await walk(full)));
-    else if (CODE_RE.test(entry.name)) out.push(full);
+    if (entry.isDirectory()) out.push(...(await walk(full, fileRe)));
+    else if (fileRe.test(entry.name)) out.push(full);
   }
   return out;
 }
 
-async function importsOf(file) {
+async function importsOf(file, python) {
   const text = await readFile(file, "utf8");
   const specs = [];
+  if (python) {
+    for (const line of text.split(/\r?\n/u)) {
+      const m = PY_IMPORT_RE.exec(line);
+      if (m) specs.push(m[1]);
+    }
+    return specs;
+  }
   IMPORT_RE.lastIndex = 0;
   let m;
   while ((m = IMPORT_RE.exec(text)) !== null) {
@@ -48,13 +65,14 @@ async function importsOf(file) {
 const isFrontendPkg = (spec) => spec.startsWith("@eco-nojin/");
 const isApp = (spec) => /^apps\//u.test(spec) || /^archive\/legacy-/u.test(spec);
 
-async function scanTree(root, subdir, classify) {
+async function scanTree(root, subdir, classify, fileRe = CODE_RE) {
   const base = path.join(root, subdir);
-  const files = await walk(base);
+  const files = await walk(base, fileRe);
   const violations = [];
+  const python = fileRe === PY_RE;
   for (const file of files) {
     const rel = path.relative(root, file).replace(/\\/gu, "/");
-    for (const spec of await importsOf(file)) {
+    for (const spec of await importsOf(file, python)) {
       const why = classify(spec, file, base);
       if (why) violations.push({ file: rel, spec, why });
     }
@@ -83,11 +101,27 @@ function backendClassifier(spec) {
   return null;
 }
 
+const PY_FORBIDDEN_ROOTS = new Set(["apps", "services", "packages", "contracts", "architecture", "archive", "lab", "brand", "src"]);
+function workforceClassifier(spec, file, base) {
+  if (spec.startsWith(".")) {
+    // `from . import x` / `from .x import y` are intra-package; two or more
+    // leading dots climb out of the ai_workforce package (i.e. the tree).
+    const dots = spec.length - spec.replace(/^\.+/, "").length;
+    if (dots >= 2) return "ai-workforce relative import escapes the engine tree";
+    return null;
+  }
+  const top = spec.split(".", 1)[0];
+  if (top === "engines") return "ai-workforce imports another engine via a path-style module";
+  if (PY_FORBIDDEN_ROOTS.has(top)) return `ai-workforce imports outside its tree (${top})`;
+  return null;
+}
+
 export async function checkArchitecture(root) {
   const hydroma = await scanTree(root, "engines/hydroma", hydromaClassifier);
+  const workforce = await scanTree(root, "engines/ai-workforce", workforceClassifier, PY_RE);
   const backend = await scanTree(root, "services", backendClassifier);
-  const violations = [...hydroma.violations, ...backend.violations];
-  return { scanned: hydroma.scanned + backend.scanned, violations };
+  const violations = [...hydroma.violations, ...workforce.violations, ...backend.violations];
+  return { scanned: hydroma.scanned + workforce.scanned + backend.scanned, violations };
 }
 
 // CLI entry.
@@ -99,6 +133,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const v of violations) console.error(`  ${v.file} → ${v.spec} (${v.why})`);
     process.exitCode = 1;
   } else {
-    console.log(`Architecture guardrails OK — ${scanned} files scanned (HyDroMA + backend independence).`);
+    console.log(`Architecture guardrails OK — ${scanned} files scanned (HyDroMA + ai-workforce + backend independence).`);
   }
 }
