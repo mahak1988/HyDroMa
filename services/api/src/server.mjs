@@ -387,6 +387,18 @@ const MODEL_MAPPINGS = {
   water_balance: [["precipitation", "precipitation", "mm"]],
 };
 
+// Canonical dotted model ids resolve to the same dataset mappings as the
+// short exec-worker ids: `GET /v1/models` publishes
+// `eco-nojin.hydroma.water-balance` (MODEL_REGISTRY), and the engine modules
+// declare the dotted forms as their canonical ids — accepted by the worker
+// since the 2026-11-29 witness wave (engines/hydroma/hydroma/exec_worker.py).
+// Without these aliases a run created with the registry's own id could not
+// bind a dataset snapshot (422 mapping_failed). This closes the prepared
+// follow-up recorded in
+// docs/reports/2026-11-29-slice1-witness-and-guardrails-report.md §3.
+MODEL_MAPPINGS["eco-nojin.hydroma.water-balance"] = MODEL_MAPPINGS.water_balance;
+MODEL_MAPPINGS["eco-nojin.hydroma.fao56-et0"] = MODEL_MAPPINGS.fao56_et0;
+
 function assembleDataset({ organizationId, farmId, projectId, start, end, parameters, rows }) {
   const day = (ts) => String(ts).slice(0, 10);
   const selected = rows.filter((r) => parameters.includes(r.parameter) && day(r.observed_at) >= start && day(r.observed_at) <= end);
