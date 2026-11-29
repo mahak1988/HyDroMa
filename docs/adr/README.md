@@ -9,9 +9,16 @@ Process:
 - One file per decision: `ADR-####-short-title.md`, sequential, never renumbered.
 - Status is one of `PROPOSED`, `ACCEPTED`, `REJECTED`, `SUPERSEDED`.
 - Only the project owner may move a decision to `ACCEPTED`.
-- An ADR records the decision and its consequences; it does not contain implementation instructions.
+- An ADR records the decision and its consequences; it does not contain
+  implementation instructions.
+- No second version of an accepted standard: superseding requires a new ADR
+  that explicitly marks the old one `SUPERSEDED`.
+- This directory is the single authoritative **process register** for project
+  decisions (ADR-0001). Technology-selection notes also live under
+  [`docs/architecture/adr/`](../architecture/adr/) as a separate series —
+  indexed below; do not duplicate either register.
 
-## Index
+## Index — project decisions (this directory)
 
 | ADR | Title | Status | Date |
 |---|---|---|---|
