@@ -642,6 +642,121 @@ CREATE TABLE IF NOT EXISTS eco_coin_adjustment_requests (
   UNIQUE (org_id, execution_reference)
 );
 
+-- Phase 4.1 — MRV subsystem (Monitoring, Reporting, Verification).
+-- Master blueprint §20–21, Vertical Slice 6: Project → Baseline → Indicators →
+-- Monitoring Plan → Observations/Evidence → Analysis → Report → Verification.
+-- Honesty rules taken directly from the blueprint: an indicator must declare a
+-- unit, a method, a source and a measurement period (§21.2); evidence carries
+-- provenance and quality (§21.3); verification is a separate, independent
+-- review — never the report author reviewing their own report (§21.4); and a
+-- report is NOT scientific validation and NEVER a tradeable carbon credit.
+CREATE TABLE IF NOT EXISTS mrv_baselines (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  project_id TEXT,
+  territory_id TEXT,
+  title TEXT NOT NULL,
+  as_of TEXT NOT NULL,
+  items TEXT NOT NULL DEFAULT '[]',
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'registered',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mrv_indicators (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  unit TEXT NOT NULL,
+  method TEXT NOT NULL,
+  source TEXT NOT NULL,
+  measurement_period TEXT NOT NULL,
+  limits TEXT,
+  status TEXT NOT NULL DEFAULT 'defined',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (org_id, code)
+);
+CREATE TABLE IF NOT EXISTS mrv_monitoring_plans (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  indicator_id TEXT NOT NULL REFERENCES mrv_indicators(id) ON DELETE CASCADE,
+  baseline_id TEXT,
+  project_id TEXT,
+  frequency TEXT NOT NULL,
+  start_date TEXT NOT NULL,
+  end_date TEXT,
+  status TEXT NOT NULL DEFAULT 'draft',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mrv_evidence (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  indicator_id TEXT NOT NULL REFERENCES mrv_indicators(id) ON DELETE CASCADE,
+  plan_id TEXT REFERENCES mrv_monitoring_plans(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  source_ref TEXT,
+  collected_at TEXT NOT NULL,
+  location TEXT,
+  quality TEXT,
+  provenance TEXT NOT NULL DEFAULT '{}',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mrv_reports (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  project_id TEXT,
+  title TEXT NOT NULL,
+  period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  summary TEXT,
+  entries TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'draft',
+  issued_at TEXT,
+  issued_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mrv_verifications (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  report_id TEXT NOT NULL REFERENCES mrv_reports(id) ON DELETE CASCADE,
+  verdict TEXT NOT NULL,
+  notes TEXT,
+  reviewer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL
+);
+
+-- Phase 4.1 — Territory Registry (master blueprint §8). A first-class digital
+-- identity per territory: typed, hierarchical, code-addressable, with optional
+-- GeoJSON geometry and the §8.2 identity payload (ownership, resources, climate,
+-- activity, economy, status, monitoring) in the "data" JSON column. The
+-- existing generic landscapes/sites records in "resources" stay untouched;
+-- this registry adds the entity model the blueprint's Territory Registry
+-- (§8.3) calls for.
+CREATE TABLE IF NOT EXISTS territories (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  parent_id TEXT REFERENCES territories(id) ON DELETE SET NULL,
+  geom TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  data TEXT NOT NULL DEFAULT '{}',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (org_id, code)
+);
+
 CREATE INDEX IF NOT EXISTS idx_memberships_user ON memberships(user_id);
 CREATE INDEX IF NOT EXISTS idx_resources_org_type ON resources(org_id, type);
 CREATE INDEX IF NOT EXISTS idx_products_org ON products(org_id);
@@ -652,6 +767,17 @@ CREATE INDEX IF NOT EXISTS idx_participations_user ON challenge_participations(o
 CREATE INDEX IF NOT EXISTS idx_ledger_org_user ON eco_coin_ledger(org_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_ledger_reference ON eco_coin_ledger(org_id, reference);
 CREATE INDEX IF NOT EXISTS idx_adjust_requests_org_status ON eco_coin_adjustment_requests(org_id, status);
+CREATE INDEX IF NOT EXISTS idx_mrv_baselines_org_project ON mrv_baselines(org_id, project_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_baselines_org_territory ON mrv_baselines(org_id, territory_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_indicators_org ON mrv_indicators(org_id, status);
+CREATE INDEX IF NOT EXISTS idx_mrv_plans_org_indicator ON mrv_monitoring_plans(org_id, indicator_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_plans_org_project ON mrv_monitoring_plans(org_id, project_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_evidence_org_indicator ON mrv_evidence(org_id, indicator_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_evidence_org_plan ON mrv_evidence(org_id, plan_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_reports_org_project ON mrv_reports(org_id, project_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_verifications_org_report ON mrv_verifications(org_id, report_id);
+CREATE INDEX IF NOT EXISTS idx_territories_org_type ON territories(org_id, type);
+CREATE INDEX IF NOT EXISTS idx_territories_org_parent ON territories(org_id, parent_id);
 
 ${HYDROMA_RUNS_SCHEMA}
 `;
@@ -909,6 +1035,121 @@ export const MIGRATIONS = [
        BEFORE UPDATE ON hydroma_execution_attempts
        WHEN OLD.status IN ('SUCCEEDED','FAILED')
        BEGIN SELECT RAISE(ABORT, 'terminal execution attempts are immutable'); END`,
+    ],
+  },
+  {
+    version: 12,
+    name: "mrv_and_territories",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS mrv_baselines (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  project_id TEXT,
+  territory_id TEXT,
+  title TEXT NOT NULL,
+  as_of TEXT NOT NULL,
+  items TEXT NOT NULL DEFAULT '[]',
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'registered',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)`,
+      `CREATE TABLE IF NOT EXISTS mrv_indicators (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  unit TEXT NOT NULL,
+  method TEXT NOT NULL,
+  source TEXT NOT NULL,
+  measurement_period TEXT NOT NULL,
+  limits TEXT,
+  status TEXT NOT NULL DEFAULT 'defined',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (org_id, code)
+)`,
+      `CREATE TABLE IF NOT EXISTS mrv_monitoring_plans (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  indicator_id TEXT NOT NULL REFERENCES mrv_indicators(id) ON DELETE CASCADE,
+  baseline_id TEXT,
+  project_id TEXT,
+  frequency TEXT NOT NULL,
+  start_date TEXT NOT NULL,
+  end_date TEXT,
+  status TEXT NOT NULL DEFAULT 'draft',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)`,
+      `CREATE TABLE IF NOT EXISTS mrv_evidence (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  indicator_id TEXT NOT NULL REFERENCES mrv_indicators(id) ON DELETE CASCADE,
+  plan_id TEXT REFERENCES mrv_monitoring_plans(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  source_ref TEXT,
+  collected_at TEXT NOT NULL,
+  location TEXT,
+  quality TEXT,
+  provenance TEXT NOT NULL DEFAULT '{}',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL
+)`,
+      `CREATE TABLE IF NOT EXISTS mrv_reports (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  project_id TEXT,
+  title TEXT NOT NULL,
+  period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  summary TEXT,
+  entries TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'draft',
+  issued_at TEXT,
+  issued_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)`,
+      `CREATE TABLE IF NOT EXISTS mrv_verifications (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  report_id TEXT NOT NULL REFERENCES mrv_reports(id) ON DELETE CASCADE,
+  verdict TEXT NOT NULL,
+  notes TEXT,
+  reviewer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL
+)`,
+      `CREATE TABLE IF NOT EXISTS territories (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  parent_id TEXT REFERENCES territories(id) ON DELETE SET NULL,
+  geom TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  data TEXT NOT NULL DEFAULT '{}',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (org_id, code)
+)`,
+      "CREATE INDEX IF NOT EXISTS idx_mrv_baselines_org_project ON mrv_baselines(org_id, project_id)",
+      "CREATE INDEX IF NOT EXISTS idx_mrv_baselines_org_territory ON mrv_baselines(org_id, territory_id)",
+      "CREATE INDEX IF NOT EXISTS idx_mrv_indicators_org ON mrv_indicators(org_id, status)",
+      "CREATE INDEX IF NOT EXISTS idx_mrv_plans_org_indicator ON mrv_monitoring_plans(org_id, indicator_id)",
+      "CREATE INDEX IF NOT EXISTS idx_mrv_plans_org_project ON mrv_monitoring_plans(org_id, project_id)",
+      "CREATE INDEX IF NOT EXISTS idx_mrv_evidence_org_indicator ON mrv_evidence(org_id, indicator_id)",
+      "CREATE INDEX IF NOT EXISTS idx_mrv_evidence_org_plan ON mrv_evidence(org_id, plan_id)",
+      "CREATE INDEX IF NOT EXISTS idx_mrv_reports_org_project ON mrv_reports(org_id, project_id)",
+      "CREATE INDEX IF NOT EXISTS idx_mrv_verifications_org_report ON mrv_verifications(org_id, report_id)",
+      "CREATE INDEX IF NOT EXISTS idx_territories_org_type ON territories(org_id, type)",
+      "CREATE INDEX IF NOT EXISTS idx_territories_org_parent ON territories(org_id, parent_id)",
     ],
   },
 ];
