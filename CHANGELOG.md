@@ -6,6 +6,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-11-29 — MRV subsystem, Territory Registry and restoration gates (prepared on `program/mrv-territory-r1` over main `caf3330`; ADR-0014)
+
+### Added
+
+- **MRV subsystem** (`services/api/src/domains/mrv.mjs`, master blueprint §20–21,
+  Vertical Slice 6):
+  `/v1/mrv/indicators` (immutable unit; `source ∈ measurement | estimate | model |
+  satellite | sensor | user_entry`), `/v1/mrv/baselines`, `/v1/mrv/plans`
+  (`draft → active → closed`), `/v1/mrv/evidence` (9 kinds with provenance and
+  quality), `/v1/mrv/reports` (`draft → issued → verified | rejected`;
+  `needs_more_evidence` returns to draft) and per-report verification history.
+  Honesty gates enforced in code: issue requires at least one value with a unit
+  matching the indicator declaration and ≥1 same-indicator evidence record;
+  verification is refused to the report author/issuer (§21.4 independence).
+- **Territory Registry** (§8): `territories` table + `/v1/territories` routes in
+  `domains/territories.mjs` with typed entities (farm/pasture/watershed/village_area/
+  protected_area/restoration_area/community/other), org-unique codes, parent
+  hierarchy with a cycle guard, optional GeoJSON Point/Polygon/MultiPolygon
+  validation and the §8.2 digital-identity payload in `data`.
+- **Restoration-project gates** (Vertical Slice 3, in `domains/resources.mjs`):
+  projects may declare
+  `kind: "restoration"`; activation requires a registered baseline
+  (`baseline_required`), completion requires an issued/verified MRV report
+  (`evaluation_report_required`); territory links resolve against the new
+  registry first with backward-compatible `landscapes`/`sites` fallback.
+  Standard projects keep their ungated lifecycle.
+- `services/api/tests/mrv.test.mjs` and `services/api/tests/territories.test.mjs`
+  (11 node:test suites covering honesty gates, reviewer independence, tenant
+  isolation, hierarchy cycles and both restoration gates).
+- `docs/adr/ADR-0014-mrv-territory-restoration.md` — decision record with
+  options, consequences and non-goals (no tradeable carbon, no monetary claims,
+  no scientific-validation claim).
+
+### Changed
+
+- **Modular-monolith refactor (roadmap priority 1, behavior-preserving):**
+  `services/api/src/server.mjs` (4,598 lines) is now a thin core (~800 lines:
+  imports, utilities, shared helpers, createApp scaffolding, request-handler
+  loop, core meta routes) and all route domains live in
+  `services/api/src/domains/*.mjs` (identity, catalog, resources,
+  notifications, economy, agri, community, intelligence, readiness-env, runs,
+  soil, env-data, datasets, irrigation, runs-exec, hic, mrv, territories)
+  wired through a shared context bag (`domains/context.mjs`). Route
+  registration order is byte-for-byte the original order; cross-region
+  declarations (orgFrom, RESOURCE_TYPES, agri/community views and validators,
+  readiness contract/computeReadiness, isoDate) moved into the core. The
+  pre-existing ~119-line dead comment block at the top of `server.mjs` was
+  removed. Evidence: the 159-test pre-wave API suite passes unchanged.
+- `services/api/src/db.mjs`: additive migration `12_mrv_and_territories`
+  (6 MRV tables + `territories` + indexes); SCHEMA and MIGRATIONS kept in sync.
+- `.github/workflows/verify.yml`: `check:arch` and `test:arch` added as CI
+  steps (they previously ran only in the local `pnpm run verify` chain) and a
+  new `ai-workforce-python` job runs the 99-test governance suite — closing the
+  corresponding `blueprint-track` follow-ups.
+- `docs/blueprint/GOALS-STATUS-MATRIX.md` → v4: G01 (Territory Registry added),
+  G03 (DESIGNED → IMPLEMENTED for the workflow gates, no real project yet),
+  G10 (MRV subsystem implemented, no real data yet) with reproducible
+  witnesses; the "not VERIFIED" list gains the carbon and restoration-data
+  honesty rows.
+- `docs/blueprint/ROADMAP-ALIGNMENT.md` → v3: phase 7/10 and priorities 1/5/6
+  plus Vertical Slices 3/6 updated to the new reality.
+- `services/api/tests/runs.test.mjs`: schema test now expects migrations 1–12.
+- `docs/adr/README.md`: ADR-0014 registered.
+
+### Evidence (local run, 2026-11-29)
+
+- `node --test services/api/tests/*.test.mjs` → 165 pass / 0 fail.
+- `pnpm exec vitest run` → 90 files / 581 tests pass (incl. the three
+  territory↔project relationship suites).
+- `pnpm run typecheck`, `lint`, `check:boundaries`, `check:arch`, `test:arch`,
+  `check:tokens`, `check:apps` → all green.
+- `pytest engines/hydroma/tests` and `pytest engines/ai-workforce/tests` →
+  green (untouched engines).
+
 ## [Unreleased] — 2026-11-28 — repository standardization (prepared on `standards/blueprint-v1`; re-applied on `standards/blueprint-v1-r2` over main `01782c1f`)
 
 ### Added
