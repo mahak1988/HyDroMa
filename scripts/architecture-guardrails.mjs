@@ -125,7 +125,7 @@ export async function checkArchitecture(root) {
 }
 
 // CLI entry.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1].href)) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = path.resolve(process.argv[2] ?? path.resolve(import.meta.dirname, ".."));
   const { scanned, violations } = await checkArchitecture(root);
   if (violations.length > 0) {
