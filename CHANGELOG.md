@@ -6,6 +6,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-11-29 — model-id alias implemented (prepared on `program/model-id-alias-r1` over main `0a85ecfd`)
+
+### Added
+
+- **`services/api/tests/model-id-alias.test.mjs`** — the contract test for the
+  alias below: `GET /v1/models` publishes the dotted registry id, the mapping
+  endpoint accepts both id forms with deep-equal inputs, a dataset-bound run
+  created with the dotted id binds the immutable snapshot and **executes on the
+  real engine** (the worker accepts dotted ids since the witness wave), unknown
+  dotted ids stay fail-closed (422), and the fao56 dotted id resolves to its
+  mapping (a precise `missing model inputs` error, not `no mapping for model`).
+  Honesty guards asserted: the run stays `NOT_VALIDATED`, software maturity
+  stays unset, and the manifest/provenance boundary is pinned explicitly (the
+  worker's manifest echoes its internal short id while the run row preserves
+  the canonical dotted id the client used).
+- `docs/reports/2026-11-29-model-id-alias-wave-report.md` — this wave's report
+  (§1.2 also records the CI-proposal sync delivered on `ci/verify-gates-r1`).
+
+### Changed
+
+- `services/api/src/server.mjs`: `MODEL_MAPPINGS` now also keys the canonical
+  dotted ids (`eco-nojin.hydroma.water-balance`, `eco-nojin.hydroma.fao56-et0`)
+  — two alias lines resolving to the same mappings as the short exec-worker
+  ids. **This closes the prepared follow-up recorded in
+  `docs/reports/2026-11-29-slice1-witness-and-guardrails-report.md` §3**: a run
+  can now be *created* with the registry's own id and bind a dataset snapshot
+  end-to-end (before: 422 `mapping_failed` at the API layer even though the
+  worker already accepted the dotted id).
+
+### Evidence (local run, 2026-11-29, on main `0a85ecfd`, Node 24.22.3 / Python 3.12.16)
+
+- `node --test services/api/tests/model-id-alias.test.mjs` → 1 pass (~0.4 s,
+  real engine leg included).
+- `node --test services/api/tests/*.test.mjs` → 167 pass / 0 fail / 4 skipped
+  (166 pre-existing + the new alias suite; skips unchanged opt-in suites).
+- `python3 -m pytest engines/hydroma/tests` → 108/108 (engine untouched).
+- `python3 -m pytest engines/ai-workforce/tests` → 99/99 (untouched).
+- `node scripts/architecture-guardrails.mjs` → OK, 38 files scanned;
+  `node --test scripts/architecture-guardrails.test.mjs scripts/check-tokens.test.mjs`
+  → 14 pass / 0 fail.
+
+## [Unreleased] — 2026-11-29 — CI gates proposal synced (ready to apply) (prepared on `ci/verify-gates-r1` over main `0a85ecfd`)
+
+### Changed
+
+- `docs/workflows/verify.yml.proposed` is now **ready to apply verbatim**: the
+  Install step drops the pnpm-12-incompatible `--no-audit --no-fund` flags (the
+  2026-11-28 root-cause analysis identified them as the reason the CI `verify`
+  job is red — pnpm 12 removed both flags → `unexpected argument`), and a
+  header comment states the exact owner steps. The proposal keeps the two
+  previously unwired gates (`check:arch`, `test:arch`) and the
+  `ai-workforce-python` job (the 99-test governance suite) that the
+  2026-11-29 witness wave prepared.
+
+### Attempted but blocked (recorded honestly)
+
+- Writing `.github/workflows/verify.yml` was re-attempted while preparing this
+  sync (the third confirmation of the same limitation after 2026-11-28 and the
+  witness wave) and is still refused by the GitHub integration's missing
+  `workflows` permission (`403 Resource not accessible by integration`).
+  Applying the synced proposal remains a one-step owner action: copy
+  `docs/workflows/verify.yml.proposed` over `.github/workflows/verify.yml` and
+  commit. Once applied, CI gains the two architecture gates and the
+  governance-suite job, and the `verify` job turns green again.
+
+### Evidence (local, 2026-11-29)
+
+- The proposal's steps were executed locally with exactly the CI
+  configuration: `node scripts/architecture-guardrails.mjs` → OK (38 files
+  scanned), `node --test scripts/architecture-guardrails.test.mjs
+  scripts/check-tokens.test.mjs` → 14 pass / 0 fail,
+  `python3 -m pytest engines/ai-workforce/tests` → 99/99 (after
+  `pip install -e engines/ai-workforce`, matching the job's install step).
+
 ## [Unreleased] — 2026-11-29 — Vertical Slice 1 witness, exec-worker alignment and the ai-workforce guardrail (prepared on `program/slice1-witness-r1` over main `ef9a33b8`)
 
 ### Added
