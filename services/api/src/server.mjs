@@ -44,6 +44,7 @@ import { registerRunsExecRoutes } from "./domains/runs-exec.mjs";
 import { registerHicRoutes } from "./domains/hic.mjs";
 import { registerMrvRoutes } from "./domains/mrv.mjs";
 import { registerTerritoriesRoutes } from "./domains/territories.mjs";
+import { registerEdiRoutes } from "./domains/edi.mjs";
 
 const PORT = Number(process.env.PORT ?? 8000);
 const VERSION = "0.1.0";
@@ -710,6 +711,7 @@ export function createApp(options = {}) {
   registerHicRoutes();
   registerMrvRoutes();
   registerTerritoriesRoutes();
+  registerEdiRoutes();
 
   route("GET", /^\/v1\/models$/u, async (req, res) => json(res, 200, { models: MODEL_REGISTRY, source: "eco-nojin-api" }));
   route("GET", /^\/health$/u, async (req, res) => json(res, 200, { status: "ok", service: "eco-nojin-api", version: VERSION }));
