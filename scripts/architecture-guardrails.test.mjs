@@ -74,3 +74,35 @@ test("ignores test directories", async () => {
   assert.equal(violations.length, 0);
   await rm(root, { recursive: true, force: true });
 });
+
+test("ai-workforce: clean Python tree passes and is counted", async () => {
+  const root = await fixture({
+    "engines/ai-workforce/ai_workforce/audit.py": "import hashlib\nimport json\nfrom .permissions import PermissionScope\nfrom ai_workforce import policy\n",
+    "engines/ai-workforce/conftest.py": "import os\nimport sys\nsys.path.insert(0, os.path.dirname(__file__))\nfrom ai_workforce.permissions import PermissionScope\n",
+  });
+  const { scanned, violations } = await checkArchitecture(root);
+  assert.equal(violations.length, 0, JSON.stringify(violations));
+  assert.ok(scanned >= 2, `both python files counted (${scanned})`);
+  await rm(root, { recursive: true, force: true });
+});
+
+test("ai-workforce: detects imports of services, apps and other engines", async () => {
+  const root = await fixture({
+    "engines/ai-workforce/ai_workforce/bad.py": "import services.api.server\nfrom apps.platform import main\nimport engines.hydroma.api\n",
+  });
+  const { violations } = await checkArchitecture(root);
+  assert.ok(violations.some((v) => /outside its tree \(services\)/u.test(v.why)));
+  assert.ok(violations.some((v) => /outside its tree \(apps\)/u.test(v.why)));
+  assert.ok(violations.some((v) => /another engine/u.test(v.why)));
+  await rm(root, { recursive: true, force: true });
+});
+
+test("ai-workforce: detects relative imports escaping the package", async () => {
+  const root = await fixture({
+    "engines/ai-workforce/ai_workforce/bad.py": "from .. import outside\nfrom . import sibling\n",
+  });
+  const { violations } = await checkArchitecture(root);
+  assert.equal(violations.length, 1);
+  assert.match(violations[0].why, /escapes the engine tree/u);
+  await rm(root, { recursive: true, force: true });
+});
