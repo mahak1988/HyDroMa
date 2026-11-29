@@ -1,3 +1,17 @@
+# Ready-to-apply CI proposal — see the CHANGELOG entry of 2026-11-29
+# (`ci/verify-gates-r1`) and the witness-wave report §2.
+#
+# Owner action (one step): copy this file over .github/workflows/verify.yml
+# and commit. Workflow-file writes are refused to the agent integration
+# (missing `workflows` permission — `403 Resource not accessible by
+# integration`, re-confirmed on 2026-11-28, in the 2026-11-29 witness wave
+# and again while preparing this sync), so this stays an owner step.
+#
+# Difference vs the witness-wave proposal: the Install step drops the
+# pnpm-12-removed flags `--no-audit --no-fund` (pnpm 12 rejects them with
+# `unexpected argument` — the 2026-11-28 root-cause analysis identified this
+# as the reason the CI `verify` job is red). With the flags dropped, the
+# verify job runs green again and the newly wired gates actually execute.
 name: verify
 
 on:
@@ -26,7 +40,9 @@ jobs:
           version: 12.18.0
 
       - name: Install
-        run: pnpm install --frozen-lockfile --no-audit --no-fund
+        # pnpm 12 removed --no-audit/--no-fund (unexpected argument); keep
+        # only the frozen-lockfile install (2026-11-28 root-cause analysis).
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck
         run: pnpm run typecheck

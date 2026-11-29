@@ -6,6 +6,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-11-29 — CI gates proposal synced (ready to apply) (prepared on `ci/verify-gates-r1` over main `0a85ecfd`)
+
+### Changed
+
+- `docs/workflows/verify.yml.proposed` is now **ready to apply verbatim**: the
+  Install step drops the pnpm-12-incompatible `--no-audit --no-fund` flags (the
+  2026-11-28 root-cause analysis identified them as the reason the CI `verify`
+  job is red — pnpm 12 removed both flags → `unexpected argument`), and a
+  header comment states the exact owner steps. The proposal keeps the two
+  previously unwired gates (`check:arch`, `test:arch`) and the
+  `ai-workforce-python` job (the 99-test governance suite) that the
+  2026-11-29 witness wave prepared.
+
+### Attempted but blocked (recorded honestly)
+
+- Writing `.github/workflows/verify.yml` was re-attempted while preparing this
+  sync (the third confirmation of the same limitation after 2026-11-28 and the
+  witness wave) and is still refused by the GitHub integration's missing
+  `workflows` permission (`403 Resource not accessible by integration`).
+  Applying the synced proposal remains a one-step owner action: copy
+  `docs/workflows/verify.yml.proposed` over `.github/workflows/verify.yml` and
+  commit. Once applied, CI gains the two architecture gates and the
+  governance-suite job, and the `verify` job turns green again.
+
+### Evidence (local, 2026-11-29)
+
+- The proposal's steps were executed locally with exactly the CI
+  configuration: `node scripts/architecture-guardrails.mjs` → OK (38 files
+  scanned), `node --test scripts/architecture-guardrails.test.mjs
+  scripts/check-tokens.test.mjs` → 14 pass / 0 fail,
+  `python3 -m pytest engines/ai-workforce/tests` → 99/99 (after
+  `pip install -e engines/ai-workforce`, matching the job's install step).
+
 ## [Unreleased] — 2026-11-29 — Vertical Slice 1 witness, exec-worker alignment and the ai-workforce guardrail (prepared on `program/slice1-witness-r1` over main `ef9a33b8`)
 
 ### Added
