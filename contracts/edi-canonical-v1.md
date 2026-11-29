@@ -20,7 +20,7 @@ the human-readable agreement both sides point at.
 
 ```json
 {
-  "records": [ { "...one canonical record...": true } ],
+  "records": [ { ...one canonical record... }, ... ],
   "farmId": "optional farm context (validated, tenant-scoped)",
   "projectId": "optional project context (validated, tenant-scoped)"
 }
