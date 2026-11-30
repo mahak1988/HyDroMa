@@ -6,6 +6,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-11-29 — model-id alias implemented (prepared on `program/model-id-alias-r1` over main `0a85ecfd`)
+
+### Added
+
+- **`services/api/tests/model-id-alias.test.mjs`** — the contract test for the
+  alias below: `GET /v1/models` publishes the dotted registry id, the mapping
+  endpoint accepts both id forms with deep-equal inputs, a dataset-bound run
+  created with the dotted id binds the immutable snapshot and **executes on the
+  real engine** (the worker accepts dotted ids since the witness wave), unknown
+  dotted ids stay fail-closed (422), and the fao56 dotted id resolves to its
+  mapping (a precise `missing model inputs` error, not `no mapping for model`).
+  Honesty guards asserted: the run stays `NOT_VALIDATED`, software maturity
+  stays unset, and the manifest/provenance boundary is pinned explicitly (the
+  worker's manifest echoes its internal short id while the run row preserves
+  the canonical dotted id the client used).
+- `docs/reports/2026-11-29-model-id-alias-wave-report.md` — this wave's report
+  (§1.2 also records the CI-proposal sync delivered on `ci/verify-gates-r1`).
+
+### Changed
+
+- `services/api/src/server.mjs`: `MODEL_MAPPINGS` now also keys the canonical
+  dotted ids (`eco-nojin.hydroma.water-balance`, `eco-nojin.hydroma.fao56-et0`)
+  — two alias lines resolving to the same mappings as the short exec-worker
+  ids. **This closes the prepared follow-up recorded in
+  `docs/reports/2026-11-29-slice1-witness-and-guardrails-report.md` §3**: a run
+  can now be *created* with the registry's own id and bind a dataset snapshot
+  end-to-end (before: 422 `mapping_failed` at the API layer even though the
+  worker already accepted the dotted id).
+
+### Evidence (local run, 2026-11-29, on main `0a85ecfd`, Node 24.22.3 / Python 3.12.16)
+
+- `node --test services/api/tests/model-id-alias.test.mjs` → 1 pass (~0.4 s,
+  real engine leg included).
+- `node --test services/api/tests/*.test.mjs` → 167 pass / 0 fail / 4 skipped
+  (166 pre-existing + the new alias suite; skips unchanged opt-in suites).
+- `python3 -m pytest engines/hydroma/tests` → 108/108 (engine untouched).
+- `python3 -m pytest engines/ai-workforce/tests` → 99/99 (untouched).
+- `node scripts/architecture-guardrails.mjs` → OK, 38 files scanned;
+  `node --test scripts/architecture-guardrails.test.mjs scripts/check-tokens.test.mjs`
+  → 14 pass / 0 fail.
+
 ## [Unreleased] — 2026-11-29 — CI gates proposal synced (ready to apply) (prepared on `ci/verify-gates-r1` over main `0a85ecfd`)
 
 ### Changed
