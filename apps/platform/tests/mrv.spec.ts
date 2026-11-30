@@ -53,6 +53,26 @@ test("mrv: define an indicator and plan a monitoring cycle", async ({ page, cont
   await expect(page.getByText("monthly").first()).toBeVisible(); // persisted plans from earlier e2e runs
 });
 
+test("mrv: register a baseline with structured items through the items editor", async ({ page, context }) => {
+  await ensureSignedIn(context);
+  await page.goto("/platform/mrv");
+
+  const title = `E2E Baseline ${Date.now()}`;
+  await page.getByRole("tab", { name: /مبناهای اولیه|baselines/i }).click();
+  await page.getByRole("button", { name: /افزودن|add/i }).click();
+  await openDialog(page).getByLabel(/عنوان|title/i).fill(title);
+  await openDialog(page).getByLabel(/تاریخ مبنای اولیه|as-of date/i).fill("2026-12-01");
+  await openDialog(page).getByRole("button", { name: /افزودن مورد|add item/i }).click();
+  await openDialog(page).getByLabel(/موضوع 1|topic 1/i).fill("Water table depth");
+  await openDialog(page).getByLabel(/مقدار 1|value 1/i).fill("42.5");
+  await openDialog(page).getByLabel(/واحد 1|unit 1/i).fill("m");
+  await page.getByRole("button", { name: /ذخیره|save/i }).click();
+  await expect(rowOf(page, title)).toBeVisible();
+  // The items cell carries the persisted items as a title summary — this
+  // asserts the item round-tripped through the API, not just the row.
+  await expect(rowOf(page, title).getByTitle("Water table depth = 42.5 m")).toBeVisible();
+});
+
 test("mrv: report chain — draft, cited value, issue, and the independence gate surfaces", async ({ page, context }) => {
   await ensureSignedIn(context);
   await page.goto("/platform/mrv");
