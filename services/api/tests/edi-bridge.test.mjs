@@ -226,3 +226,47 @@ test("edi bridge: tenant isolation, RBAC and audit coverage", async (t) => {
   const notes = (await call(base, "/v1/notifications", { cookie: owner })).json.items;
   assert.ok(notes.some((n) => n.action === "edi.import"), "edi.import audit entry expected");
 });
+
+test("edi bridge: explicit unit-alias map accepts EDI-spelled units (Open-Meteo ERA5 case) and still refuses unknown ones", async (t) => {
+  const base = await mk(t);
+  const owner = await bootstrap(base, "own@edi7.local", "EDI Org 7");
+  // The exact shapes the real Open-Meteo archive adapter emits (wave
+  // 2026-12-02): relative_humidity in "%", solar_radiation in "MJ/m2/day",
+  // precipitation as a mm/day daily sum — all catalogue-valid after the
+  // deterministic alias, values untouched.
+  const batch = [
+    baseRecord({ variable: "relative_humidity", value: 63.0, unit: "%", timestamp: "2026-05-01T00:00:00Z" }),
+    patch(baseRecord({ variable: "relative_humidity", value: 71.5, unit: "%", timestamp: "2026-05-02T00:00:00Z" }), 2),
+    patch(baseRecord({ variable: "solar_radiation", value: 11.9, unit: "MJ/m2/day", timestamp: "2026-05-01T00:00:00Z", temporal_basis: "daily_sum" }), 3),
+    patch(baseRecord({ variable: "precipitation", value: 4.7, unit: "mm/day", timestamp: "2026-05-01T00:00:00Z", temporal_basis: "daily_sum" }), 4),
+    patch(baseRecord({ variable: "wind_speed", value: 3.1, unit: "m/s", timestamp: "2026-05-01T00:00:00Z" }), 5),
+  ];
+  const out = (await call(base, "/v1/edi/imports", { method: "POST", cookie: owner, body: { records: batch }, expect: 201 })).json.import;
+  assert.equal(out.imported, 5);
+  assert.equal(out.rejected, 0);
+
+  const humidity = (await call(base, "/v1/env/observations?parameter=relative_humidity", { cookie: owner })).json.items;
+  assert.equal(humidity.length, 2);
+  assert.equal(humidity[0].unit, "percent"); // catalogue spelling after alias
+  assert.equal(humidity[0].canonicalUnit, "percent");
+  assert.deepEqual(humidity.map((h) => h.value).sort((a, b) => a - b), [63.0, 71.5]); // values untouched — spelling-only mapping
+
+  const radiation = (await call(base, "/v1/env/observations?parameter=solar_radiation", { cookie: owner })).json.items;
+  assert.equal(radiation.length, 1);
+  assert.equal(radiation[0].unit, "MJ_per_m2_day");
+  assert.equal(radiation[0].canonicalUnit, "MJ_per_m2_day");
+
+  const wind = (await call(base, "/v1/env/observations?parameter=wind_speed", { cookie: owner })).json.items;
+  assert.equal(wind[0].unit, "m_per_s");
+
+  // The edi import provenance carries the dataset head record (original units).
+  const imports = (await call(base, "/v1/edi/imports", { cookie: owner })).json.items;
+  assert.equal(imports[0].sourceId, "era5");
+  assert.equal(imports[0].imported, 5);
+
+  // A unit outside both vocabularies is still rejected explicitly — no alias invention.
+  const unknown = [baseRecord({ variable: "air_temperature", value: 20, unit: "degR", timestamp: "2026-05-01T00:00:00Z" })];
+  const out2 = (await call(base, "/v1/edi/imports", { method: "POST", cookie: owner, body: { records: unknown }, expect: 201 })).json.import;
+  assert.equal(out2.imported, 0);
+  assert.equal(out2.rejectedReasons.unsupported_unit, 1);
+});
