@@ -4,6 +4,7 @@ import { useRealSession } from "@eco-nojin/auth-client";
 import { Badge, Button, Card, CardBody, CardHeader, FormRow, useToast } from "@eco-nojin/ui";
 import { ApiBoundary, ApiEmpty } from "../../components/ApiState";
 import { useEnvImports, useEnvObservations, useEnvParameters, useImportEnvCsv, useResourceList } from "../../services/hooks";
+import { useEdiImports } from "../../services/edi";
 import { t as tl } from "../../content/ui";
 
 type Loc = { fa: string; en: string; ar: string };
@@ -31,6 +32,17 @@ const L = {
   farm: { fa: "مزرعه", en: "Farm", ar: "المزرعة" },
   noWrite: { fa: "برای ورود به نقش write نیاز دارید.", en: "A write role is required to import.", ar: "يلزم دور كتابة." },
   sample: { fa: "نمونه: parameter,unit,value,observed_at", en: "e.g. parameter,unit,value,observed_at", ar: "مثال: parameter,unit,value,observed_at" },
+  ediTitle: { fa: "واردات کانونی EDI (منبع واقعی)", en: "EDI canonical imports (real source)", ar: "الاستيراد الكانوني لـ EDI (مصدر حقيقي)" },
+  ediNotice: {
+    fa: "هر ردیف یک دستهٔ دادهٔ واقعی است که با قرارداد کانونی EDI v1 از سرویس EDI (مانند ERA5/Open-Meteo) وارد شده است؛ provenance با هر دسته ثبت می‌شود و وضعیت علمی داده NOT_VALIDATED است.",
+    en: "Each row is one real-data batch ingested through the EDI canonical v1 contract from the EDI service (e.g. ERA5/Open-Meteo); provenance travels with every batch and the scientific status stays NOT_VALIDATED.",
+    ar: "كل صف دفعة بيانات حقيقية دخل عبر عقد EDI الكانوني v1 من خدمة EDI؛ تُسجَّل البيانات المرجعية مع كل دفعة وتبقى الحالة العلمية NOT_VALIDATED.",
+  },
+  dataset: { fa: "مجموعه‌داده", en: "Dataset", ar: "مجموعة البيانات" },
+  sourceLabel: { fa: "منبع", en: "Source", ar: "المصدر" },
+  contract: { fa: "قرارداد", en: "Contract", ar: "العقد" },
+  ediNone: { fa: "هیچ واردات EDI ثبت نشده است — منبع واقعی از مسیر EDI هنوز اجرا نشده است.", en: "No EDI imports recorded — the real-source pipeline has not run yet.", ar: "لا استيرادات EDI مسجلة." },
+  ediReasons: { fa: "دلایل رد", en: "Rejected reasons", ar: "أسباب الرفض" },
 };
 
 const qualityTone = (q: string): "success" | "warning" | "danger" | "neutral" => (q === "VALID" ? "success" : q === "WARNING" ? "warning" : q === "REJECTED" ? "danger" : "neutral");
@@ -44,6 +56,7 @@ export function EnvDataModule() {
   const params = useEnvParameters();
   const observations = useEnvObservations();
   const imports = useEnvImports();
+  const ediImports = useEdiImports();
   const importCsv = useImportEnvCsv();
   const farms = useResourceList("farms");
   const [farmId, setFarmId] = useState("");
@@ -113,6 +126,35 @@ export function EnvDataModule() {
               <div className="pl-tableWrap"><table className="pl-table">
                 <thead><tr><th>{l(L.csv)}</th><th>{l(L.imported)}</th><th>{l(L.rejected)}</th><th>{l(L.duplicates)}</th><th>{l(L.observedAt)}</th></tr></thead>
                 <tbody>{imports.data?.items.map((i) => <tr key={i.id}><td>{i.filename}</td><td>{i.imported}</td><td>{i.rejected}</td><td>{i.duplicates}</td><td>{i.createdAt}</td></tr>)}</tbody>
+              </table></div>
+            )}
+          </ApiBoundary>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title={l(L.ediTitle)} />
+        <CardBody>
+          <p className="pl-note">{l(L.ediNotice)}</p>
+          <ApiBoundary state={ediImports}>
+            {(ediImports.data?.items.length ?? 0) === 0 ? (
+              <p className="pl-muted">{l(L.ediNone)}</p>
+            ) : (
+              <div className="pl-tableWrap"><table className="pl-table">
+                <thead><tr><th>{l(L.dataset)}</th><th>{l(L.sourceLabel)}</th><th>{l(L.contract)}</th><th>{l(L.imported)}</th><th>{l(L.rejected)}</th><th>{l(L.duplicates)}</th><th>{l(L.observedAt)}</th></tr></thead>
+                <tbody>
+                  {ediImports.data?.items.map((row) => (
+                    <tr key={row.id}>
+                      <td><span className="pl-rowTitle">{row.datasetId}</span><span className="pl-muted"> @{row.datasetVersion} · {row.sourceProduct}</span></td>
+                      <td>{row.sourceId}<span className="pl-muted"> ({row.sourceType})</span></td>
+                      <td>{row.contractVersion}</td>
+                      <td>{row.imported}</td>
+                      <td>{row.rejected}{Object.keys(row.rejectedReasons ?? {}).length ? <span className="pl-muted"> — {l(L.ediReasons)}: {Object.entries(row.rejectedReasons).map(([code, count]) => `${code}×${count}`).join(", ")}</span> : null}</td>
+                      <td>{row.duplicates}</td>
+                      <td>{row.createdAt}</td>
+                    </tr>
+                  ))}
+                </tbody>
               </table></div>
             )}
           </ApiBoundary>
