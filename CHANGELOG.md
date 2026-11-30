@@ -6,6 +6,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-12-01 — baseline items editor wave (prepared on main over `112695d9`)
+
+### Added
+
+- **`apps/platform/src/sections/science/MrvModule.tsx`** — a structured
+  **baseline items editor** in the MRV baseline dialog (the recorded follow-up
+  of the 2026-11-30 territory-mrv-ui wave, §4): add/remove item rows, each with
+  topic (≤80, required), numeric value (required), unit (≤20, required),
+  source (the shared measurement-source vocabulary, defaults to
+  `user_entry`), method (≤120, optional) and quality (≤120, optional). The
+  client-side validation mirrors the backend §21.1 gate exactly: fully empty
+  rows are dropped on save, an incomplete row (topic/value/unit missing or
+  non-finite, or over-limit strings) blocks the submit with the §21.1 message,
+  and the editor cannot add beyond the 100-item API limit. The baselines table
+  now carries the persisted items as a `title` summary on the items cell
+  (`topic = value unit · …`) so a registered baseline's items are inspectable
+  without any backend change (`api-client` already carried the typed
+  `items` payload; `services/` is untouched).
+- `apps/platform/tests/unit/services/MrvModule.test.tsx` — 3 new unit tests:
+  a baseline created with a complete item (payload asserted verbatim), an
+  incomplete item row blocked client-side with the gate message, and fully
+  empty rows submitted as `items: []` (suite now 9 tests for this module).
+- `apps/platform/tests/mrv.spec.ts` — a new real e2e test: a baseline is
+  registered with one structured item through the editor and the persisted
+  item round-trips through the live API back into the row's items summary
+  (suite now 4 tests).
+
+### Evidence (local run, 2026-12-01, main `112695d9`, Node 24.22.3)
+
+- `pnpm run typecheck` — green; `pnpm run lint` — 0 warnings / 0 errors.
+- `pnpm run check:boundaries` (608 files / 21 units), `pnpm run check:arch`
+  (39 files), `pnpm run test:arch` — 14/14, `pnpm run check:tokens` — 736
+  files OK.
+- `pnpm run test` — unit **592/592** (+3); `pnpm run test:api` — **173 pass /
+  0 fail / 4 skipped**; `pnpm run build:all` + `pnpm run check:bundle` — OK.
+- `pnpm exec playwright test mrv.spec.ts` (real API on :8000 + unified dev
+  server on :5181, bundled Chromium v1255) — **4 passed / 0 failed**,
+  including the new baseline-items round-trip.
+- Backend untouched: zero changes in `services/` and `engines/`.
+
 ## [Unreleased] — 2026-11-30 — platform wiring wave: Territory Registry UI + MRV workspace (prepared on `program/territory-mrv-ui-r1` over main `768085d8`)
 
 ### Added
