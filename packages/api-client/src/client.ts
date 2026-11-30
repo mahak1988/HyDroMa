@@ -295,6 +295,171 @@ export type AgriTaskCreateInput = {
   dueAt?: string | null;
 };
 
+/**
+ * Territory Registry record (blueprint §8, ADR-0014) — `GET/POST/PATCH /v1/territories`.
+ * A first-class digital identity per territory: typed, hierarchical,
+ * code-addressable, optional GeoJSON geometry and the §8.2 identity payload in `data`.
+ */
+export type Territory = {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+  parentId: string | null;
+  geom: { type: "Point" | "Polygon" | "MultiPolygon"; coordinates: unknown } | null;
+  status: string;
+  data: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+  children?: Array<{ id: string; code: string; name: string; type: string; status: string }>;
+};
+export type TerritoryCreateInput = {
+  code: string;
+  name: string;
+  type: string;
+  parentId?: string | null;
+  geom?: Record<string, unknown> | null;
+  data?: Record<string, unknown>;
+};
+export type TerritoryUpdateInput = {
+  name?: string;
+  parentId?: string | null;
+  geom?: Record<string, unknown> | null;
+  status?: "active" | "archived";
+  data?: Record<string, unknown>;
+};
+
+/** MRV indicator (blueprint §21.2) — `POST/GET/PATCH /v1/mrv/indicators`. */
+export type MrvIndicator = {
+  id: string;
+  code: string;
+  name: string;
+  unit: string;
+  method: string;
+  source: string;
+  measurementPeriod: string;
+  limits: string | null;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+};
+export type MrvIndicatorCreateInput = {
+  code: string;
+  name: string;
+  unit: string;
+  method: string;
+  source: string;
+  measurementPeriod: string;
+  limits?: string | null;
+};
+export type MrvIndicatorUpdateInput = {
+  name?: string;
+  method?: string;
+  measurementPeriod?: string;
+  limits?: string | null;
+  status?: "defined" | "archived";
+};
+
+/** MRV baseline (blueprint §21.1) — `POST/GET /v1/mrv/baselines`. */
+export type MrvBaseline = {
+  id: string;
+  projectId: string | null;
+  territoryId: string | null;
+  title: string;
+  asOf: string;
+  items: Array<{ topic: string; value: number; unit: string; source: string; method: string | null; quality: string | null }>;
+  notes: string | null;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+};
+export type MrvBaselineCreateInput = {
+  title: string;
+  asOf: string;
+  projectId?: string | null;
+  territoryId?: string | null;
+  notes?: string | null;
+  items?: Array<{ topic: string; value: number; unit: string; source?: string; method?: string | null; quality?: string | null }>;
+};
+
+/** MRV monitoring plan — `POST/GET /v1/mrv/plans` + `/transition` (draft→active→closed). */
+export type MrvPlan = {
+  id: string;
+  indicatorId: string;
+  baselineId: string | null;
+  projectId: string | null;
+  frequency: string;
+  startDate: string;
+  endDate: string | null;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+};
+export type MrvPlanCreateInput = {
+  indicatorId: string;
+  baselineId?: string | null;
+  projectId?: string | null;
+  frequency: string;
+  startDate: string;
+  endDate?: string | null;
+};
+
+/** MRV evidence record (blueprint §21.3) — `POST/GET /v1/mrv/evidence`. */
+export type MrvEvidence = {
+  id: string;
+  indicatorId: string;
+  planId: string | null;
+  kind: string;
+  sourceRef: string | null;
+  collectedAt: string;
+  location: string | null;
+  quality: string | null;
+  provenance: Record<string, unknown>;
+  createdAt: string;
+};
+export type MrvEvidenceCreateInput = {
+  indicatorId: string;
+  planId?: string | null;
+  kind: string;
+  sourceRef?: string | null;
+  collectedAt: string;
+  location?: string | null;
+  quality?: string | null;
+  provenance?: Record<string, unknown>;
+};
+
+/** MRV report (blueprint §21) — draft → issue → independent verification. */
+export type MrvReport = {
+  id: string;
+  projectId: string | null;
+  title: string;
+  periodStart: string;
+  periodEnd: string;
+  summary: string | null;
+  values: Array<{ indicatorId: string; value: number; unit: string; note: string | null; evidenceIds: string[] }>;
+  status: string;
+  issuedAt: string | null;
+  issuedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type MrvReportCreateInput = {
+  title: string;
+  periodStart: string;
+  periodEnd: string;
+  projectId?: string | null;
+  summary?: string | null;
+  values?: Array<{ indicatorId: string; value: number; unit?: string; note?: string | null; evidenceIds?: string[] }>;
+};
+export type MrvReportUpdateInput = {
+  title?: string;
+  periodStart?: string;
+  periodEnd?: string;
+  summary?: string | null;
+  values?: Array<{ indicatorId: string; value: number; unit?: string; note?: string | null; evidenceIds?: string[] }>;
+};
+export type MrvVerification = { id: string; verdict: string; notes: string | null; reviewerId: string | null; createdAt: string };
+
 /** Community activity (operational community event). */
 export type Activity = {
   id: string; orgId: string; communityId: string; title: string; description: string;
@@ -307,16 +472,9 @@ export type ActivityEvent = { id: string; type: string; actorId: string | null; 
 
 /** Immutable EcoCoin ledger entry. */
 export type LedgerEntry = {
-  id: string;
-  userId: string;
-  entryType: string;
-  amount: number;
-  reason: string;
-  source: string;
-  reference: string;
-  challengeId: string | null;
-  participationId: string | null;
-  rewardRuleId: string | null;
+  id: string; orgId: string; userId: string; entryType: "credit" | "debit"; amount: number;
+  reason: string; source: string; reference: string;
+  challengeId: string | null; participationId: string | null; rewardRuleId: string | null;
   at: string;
 };
 /** Server-side ledger query (real pagination, sorting and filtering). */
@@ -391,372 +549,3 @@ export function createApiClient(config: ApiClientConfig) {
       acceptInvite: (payload: AcceptInviteInput) =>
         transport.request<AuthResult>({ method: "POST", path: "v1/auth/accept-invite", body: payload }),
     },
-    users: {
-      list: (query: ListQuery = {}, options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<User>>({ path: "v1/users", query: toQuery(query), signal: options?.signal }),
-      get: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<User>({ path: `v1/users/${encodeURIComponent(id)}`, signal: options?.signal }),
-      create: (payload: UserCreateInput) =>
-        transport.request<User>({ method: "POST", path: "v1/users", body: payload }),
-      update: (id: string, payload: UserUpdateInput) =>
-        transport.request<User>({
-          method: "PATCH",
-          path: `v1/users/${encodeURIComponent(id)}`,
-          body: payload,
-        }),
-      deactivate: (id: string) =>
-        transport.request<User>({
-          method: "PATCH",
-          path: `v1/users/${encodeURIComponent(id)}`,
-          body: { status: "suspended" },
-        }),
-    },
-    organizations: {
-      list: (options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<Organization>>({ path: "v1/organizations", signal: options?.signal }),
-      get: (id: string) =>
-        transport.request<Organization>({ path: `v1/organizations/${encodeURIComponent(id)}` }),
-      create: (payload: OrganizationCreateInput) =>
-        transport.request<Organization>({ method: "POST", path: "v1/organizations", body: payload }),
-      update: (id: string, payload: OrganizationUpdateInput) =>
-        transport.request<Organization>({
-          method: "PATCH",
-          path: `v1/organizations/${encodeURIComponent(id)}`,
-          body: payload,
-        }),
-    },
-    members: {
-      list: (organizationId: string, options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<Membership>>({
-          path: `v1/organizations/${encodeURIComponent(organizationId)}/members`,
-          signal: options?.signal,
-        }),
-      invite: (organizationId: string, payload: InvitationCreateInput) =>
-        transport.request<Invitation>({
-          method: "POST",
-          path: `v1/organizations/${encodeURIComponent(organizationId)}/invitations`,
-          body: payload,
-        }),
-      updateRole: (organizationId: string, membershipId: string, payload: MembershipRoleInput) =>
-        transport.request<Membership>({
-          method: "PATCH",
-          path: `v1/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(membershipId)}`,
-          body: payload,
-        }),
-    },
-    catalog: {
-      categories: (options?: { signal?: AbortSignal }) =>
-        transport.request<unknown>({ path: "v1/catalog/categories", signal: options?.signal }),
-      sellers: (organizationId?: string, options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<Seller>>({
-          path: "v1/catalog/sellers",
-          query: organizationId ? { organizationId } as Record<string, string> : undefined,
-          signal: options?.signal,
-        }),
-      products: (query?: ListQuery, options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<Product>>({
-          path: "v1/catalog/products",
-          query: toQuery(query ?? {}),
-          signal: options?.signal,
-        }),
-      createProduct: (payload: unknown) =>
-        transport.request<Product>({ method: "POST", path: "v1/catalog/products", body: payload }),
-    },
-    resources: {
-      list: (type: string, query: ListQuery = {}, options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<Record<string, unknown>>>({
-          path: `v1/resources/${encodeURIComponent(type)}`,
-          query: toQuery(query),
-          signal: options?.signal,
-        }),
-      get: (type: string, id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<Record<string, unknown>>({
-          path: `v1/resources/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
-          signal: options?.signal,
-        }),
-      create: (type: string, payload: Record<string, unknown>) =>
-        transport.request<Record<string, unknown>>({
-          method: "POST",
-          path: `v1/resources/${encodeURIComponent(type)}`,
-          body: payload,
-        }),
-      update: (type: string, id: string, payload: Record<string, unknown>) =>
-        transport.request<Record<string, unknown>>({
-          method: "PATCH",
-          path: `v1/resources/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
-          body: payload,
-        }),
-      remove: (type: string, id: string) =>
-        transport.request<{ ok: boolean }>({
-          method: "DELETE",
-          path: `v1/resources/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
-        }),
-      transition: (type: string, id: string, to: string, extra?: Record<string, unknown>) =>
-        transport.request<Record<string, unknown>>({
-          method: "POST",
-          path: `v1/resources/${encodeURIComponent(type)}/${encodeURIComponent(id)}/transition`,
-          body: extra ? { to, ...extra } : { to },
-        }),
-    },
-    notifications: {
-      list: (options?: { signal?: AbortSignal }) =>
-        transport.request<NotificationList>({ path: "v1/notifications", signal: options?.signal }),
-      markSeen: () =>
-        transport.request<{ ok: boolean; unread: number }>({ method: "POST", path: "v1/notifications/seen" }),
-    },
-    hic: {
-      status: (options?: { signal?: AbortSignal }) =>
-        transport.request<HicStatus>({ path: "v1/hic/status", signal: options?.signal }),
-    },
-    models: {
-      list: (options?: { signal?: AbortSignal }) =>
-        transport.request<ModelList>({ path: "v1/models", signal: options?.signal }),
-    },
-    rewards: {
-      listRules: (organizationId?: string, options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<RewardRule>>({
-          path: "v1/rewards/rules",
-          query: organizationId ? ({ organizationId } as Record<string, string>) : undefined,
-          signal: options?.signal,
-        }),
-      createRule: (payload: RewardRuleCreateInput) =>
-        transport.request<RewardRule>({ method: "POST", path: "v1/rewards/rules", body: payload }),
-      updateRule: (id: string, payload: RewardRuleUpdateInput) =>
-        transport.request<RewardRule>({
-          method: "PATCH",
-          path: `v1/rewards/rules/${encodeURIComponent(id)}`,
-          body: payload,
-        }),
-    },
-    challenges: {
-      list: (organizationId?: string, options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<Challenge>>({
-          path: "v1/challenges",
-          query: organizationId ? ({ organizationId } as Record<string, string>) : undefined,
-          signal: options?.signal,
-        }),
-      get: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<Challenge>({ path: `v1/challenges/${encodeURIComponent(id)}`, signal: options?.signal }),
-      create: (payload: ChallengeCreateInput) =>
-        transport.request<Challenge>({ method: "POST", path: "v1/challenges", body: payload }),
-      update: (id: string, payload: ChallengeUpdateInput) =>
-        transport.request<Challenge>({
-          method: "PATCH",
-          path: `v1/challenges/${encodeURIComponent(id)}`,
-          body: payload,
-        }),
-      transition: (id: string, to: string) =>
-        transport.request<Challenge>({
-          method: "POST",
-          path: `v1/challenges/${encodeURIComponent(id)}/transition`,
-          body: { to },
-        }),
-      participate: (id: string) =>
-        transport.request<Participation>({
-          method: "POST",
-          path: `v1/challenges/${encodeURIComponent(id)}/participate`,
-        }),
-      listParticipations: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<Participation>>({
-          path: `v1/challenges/${encodeURIComponent(id)}/participations`,
-          signal: options?.signal,
-        }),
-      verify: (id: string, participationId: string, payload: { verification?: string } = {}) =>
-        transport.request<VerifyResult>({
-          method: "POST",
-          path: `v1/challenges/${encodeURIComponent(id)}/participations/${encodeURIComponent(participationId)}/verify`,
-          body: payload,
-        }),
-      submitEvidence: (id: string, participationId: string, payload: { evidenceType: string; sourceType?: string; sourceId?: string; description: string }) =>
-        transport.request<Evidence>({
-          method: "POST",
-          path: `v1/challenges/${encodeURIComponent(id)}/participations/${encodeURIComponent(participationId)}/evidence`,
-          body: payload,
-        }),
-      getEvidence: (id: string, participationId: string, options?: { signal?: AbortSignal }) =>
-        transport.request<Evidence>({
-          path: `v1/challenges/${encodeURIComponent(id)}/participations/${encodeURIComponent(participationId)}/evidence`,
-          signal: options?.signal,
-        }),
-      review: (id: string, participationId: string, payload: { decision: "approve" | "reject" }) =>
-        transport.request<VerifyResult>({
-          method: "POST",
-          path: `v1/challenges/${encodeURIComponent(id)}/participations/${encodeURIComponent(participationId)}/review`,
-          body: payload,
-        }),
-    },
-    env: {
-      sources: (category?: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: Array<Record<string, unknown>>; total: number }>({ path: "v1/env/sources", query: category ? { category } : undefined, signal: options?.signal }),
-      createSource: (payload: Record<string, unknown>) =>
-        transport.request<Record<string, unknown>>({ method: "POST", path: "v1/env/sources", body: payload }),
-      updateSource: (id: string, payload: Record<string, unknown>) =>
-        transport.request<Record<string, unknown>>({ method: "PATCH", path: `v1/env/sources/${encodeURIComponent(id)}`, body: payload }),
-    },
-    datasets: {
-      assemble: (payload: { farmId?: string; projectId?: string; startDate: string; endDate: string; parameters: string[] }) =>
-        transport.request<{ dataset: Record<string, unknown> & { id: string; readiness: string; coverage: number } }>({ method: "POST", path: "v1/datasets/assemble", body: payload }),
-      list: (options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: Array<{ id: string; farmId: string | null; projectId: string | null; startDate: string; endDate: string; readiness: string; coverage: number; createdAt: string }>; total: number }>({ path: "v1/datasets", signal: options?.signal }),
-      get: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ dataset: Record<string, unknown> }>({ path: `v1/datasets/${encodeURIComponent(id)}`, signal: options?.signal }),
-      modelInput: (id: string, payload: { modelId: string; modelVersion: string }) =>
-        transport.request<{ modelInput: Record<string, unknown> }>({ method: "POST", path: `v1/datasets/${encodeURIComponent(id)}/model-input`, body: payload }),
-    },
-    envData: {
-      listParameters: (options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: EnvParameter[]; total: number }>({ path: "v1/env/parameters", signal: options?.signal }),
-      listObservations: (query?: Record<string, string>, options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: EnvObservation[]; total: number }>({ path: "v1/env/observations", query, signal: options?.signal }),
-      createObservation: (payload: Record<string, unknown>) =>
-        transport.request<{ observation: EnvObservation }>({ method: "POST", path: "v1/env/observations", body: payload }),
-      importCsv: (payload: { csv: string; filename?: string; source?: string; farmId?: string; projectId?: string }) =>
-        transport.request<{ import: { id: string; total: number; imported: number; rejected: number; duplicates: number } }>({ method: "POST", path: "v1/env/imports", body: payload }),
-      listImports: (options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: Array<{ id: string; filename: string; source: string; status: string; total: number; imported: number; rejected: number; duplicates: number; createdAt: string }>; total: number }>({ path: "v1/env/imports", signal: options?.signal }),
-    },
-    soil: {
-      listProfiles: (query?: Record<string, string>, options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: SoilProfile[]; total: number }>({ path: "v1/soil/profiles", query, signal: options?.signal }),
-      createProfile: (payload: { name: string; layers: Array<Record<string, unknown>>; source?: string; farmId?: string; projectId?: string; notes?: string }) =>
-        transport.request<{ profile: SoilProfile }>({ method: "POST", path: "v1/soil/profiles", body: payload }),
-      getProfile: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ profile: SoilProfile }>({ path: `v1/soil/profiles/${encodeURIComponent(id)}`, signal: options?.signal }),
-      updateProfile: (id: string, payload: { layers?: Array<Record<string, unknown>>; source?: string; notes?: string }) =>
-        transport.request<{ profile: SoilProfile }>({ method: "PATCH", path: `v1/soil/profiles/${encodeURIComponent(id)}`, body: payload }),
-      listVersions: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: Array<{ id: string; profileId: string; version: number; layers: Array<Record<string, unknown>>; source: string; notes: string | null; createdAt: string }>; total: number }>({ path: `v1/soil/profiles/${encodeURIComponent(id)}/versions`, signal: options?.signal }),
-      listObservations: (query?: Record<string, string>, options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: SoilObservation[]; total: number }>({ path: "v1/soil/observations", query, signal: options?.signal }),
-      createObservation: (payload: { farmId?: string; projectId?: string; profileId?: string; observedAt: string; depthMm?: number; parameter: string; value: number; unit: string; source?: string; method?: string; instrument?: string; quality?: string; notes?: string }) =>
-        transport.request<{ observation: SoilObservation }>({ method: "POST", path: "v1/soil/observations", body: payload }),
-    },
-    hydroma: {
-      createRun: (payload: { runKey: string; modelId: string; modelVersion: string; input: Record<string, unknown>; datasetId?: string; datasetRevision?: number; farmId?: string; projectId?: string }, options?: { signal?: AbortSignal }) =>
-        transport.request<{ run: HydromaRun; duplicate?: boolean }>({ method: "POST", path: "v1/hydroma/runs", body: payload, signal: options?.signal }),
-      executeRun: (id: string, modelInput: Record<string, unknown>) =>
-        transport.request<{ attempt: Record<string, unknown>; duplicate?: boolean }>({ method: "POST", path: `v1/hydroma/runs/${encodeURIComponent(id)}/execute`, body: { modelInput } }),
-      createIrrigationRun: (payload: { runKey: string; input: Record<string, unknown>; farmId?: string; cropCycleId?: string; projectId?: string; soilProfileId?: string; soilProfileVersion?: number; correlationId?: string }, options?: { signal?: AbortSignal }) =>
-        transport.request<{ run: HydromaRun; duplicate?: boolean }>({ method: "POST", path: "v1/hydroma/irrigation/runs", body: payload, signal: options?.signal }),
-      listRuns: (query?: Record<string, string>, options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<HydromaRun>>({ path: "v1/hydroma/runs", query, signal: options?.signal }),
-      getRun: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ run: HydromaRun }>({ path: `v1/hydroma/runs/${encodeURIComponent(id)}`, signal: options?.signal }),
-      readiness: (farmId: string, cropCycleId?: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ contractId: string; contractVersion: string; model: string; state: string; required: string[]; available: string[]; missing: string[]; invalid: string[]; unitMismatches: unknown[]; temporalIssues: unknown[]; spatialIssues: unknown[]; provenanceDeficiencies: unknown[]; sources: Array<{ type: string; id: string; created_at: string }>; assessedAt: string; provenance?: string; spatial?: string; findings?: Array<{ id: string; category: string; severity: string; source: string; field: string; reason: string; expected: string; actual: string; rulesVersion: string }> }>({ path: "v1/hydroma/readiness", query: { farmId, ...(cropCycleId ? { cropCycleId } : {}) }, signal: options?.signal }),
-      createAssessment: (payload: { farmId: string; cropCycleId?: string }) =>
-        transport.request<{ id: string; state: string; reviewState: string; fingerprint: string }>({ method: "POST", path: "v1/hydroma/readiness/assessments", body: payload }),
-      listAssessments: (farmId?: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: Array<{ id: string; farmId: string; state: string; reviewState: string; createdAt: string; fingerprint: string }>; total: number }>({ path: "v1/hydroma/readiness/assessments", query: farmId ? { farmId } : undefined, signal: options?.signal }),
-      getAssessment: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ id: string; state: string; reviewState: string; currentness: string; fingerprint: string }>({ path: `v1/hydroma/readiness/assessments/${encodeURIComponent(id)}`, signal: options?.signal }),
-      reviewAssessment: (id: string, payload: { decision: "acceptable" | "findings"; note?: string }) =>
-        transport.request<{ id: string; reviewState: string; state: string }>({ method: "POST", path: `v1/hydroma/readiness/assessments/${encodeURIComponent(id)}/review`, body: payload }),
-      reviews: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: Array<{ id: string; decision: string; note: string | null; actorId: string | null; at: string }> }>({ path: `v1/hydroma/readiness/assessments/${encodeURIComponent(id)}/reviews`, signal: options?.signal }),
-    },
-    science: {
-      gdd: (payload: { tMax: number; tMin: number; tBase: number; tCap?: number }) =>
-        transport.request<{ modelId: string; modelVersion: string; status: string; outputs: { gdd: number; dailyMean: number; capped: boolean } | null; scientificStatus: string }>({ method: "POST", path: "v1/science/gdd", body: payload }),
-      et0: (payload: { tMax: number; tMin: number; ra: number }) =>
-        transport.request<{ modelId: string; modelVersion: string; status: string; outputs: { et0: number; tMean: number } | null; scientificStatus: string }>({ method: "POST", path: "v1/science/et0", body: payload }),
-    },
-    community: {
-      activities: (query?: Record<string, string>, options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<Activity>>({ path: "v1/community/activities", query, signal: options?.signal }),
-      getActivity: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<Activity>({ path: `v1/community/activities/${encodeURIComponent(id)}`, signal: options?.signal }),
-      createActivity: (payload: Record<string, unknown>) =>
-        transport.request<Activity>({ method: "POST", path: "v1/community/activities", body: payload }),
-      updateActivity: (id: string, payload: Record<string, unknown>) =>
-        transport.request<Activity>({ method: "PATCH", path: `v1/community/activities/${encodeURIComponent(id)}`, body: payload }),
-      transition: (id: string, to: string) =>
-        transport.request<Activity>({ method: "POST", path: `v1/community/activities/${encodeURIComponent(id)}/transition`, body: { to } }),
-      participants: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: Participant[]; total: number }>({ path: `v1/community/activities/${encodeURIComponent(id)}/participants`, signal: options?.signal }),
-      register: (id: string, userId?: string) =>
-        transport.request<Participant>({ method: "POST", path: `v1/community/activities/${encodeURIComponent(id)}/participants`, body: userId ? { userId } : {} }),
-      participantOp: (id: string, userId: string, op: "confirm" | "attend" | "cancel") =>
-        transport.request<Participant>({ method: "POST", path: `v1/community/activities/${encodeURIComponent(id)}/participants/${encodeURIComponent(userId)}/${op}` }),
-      events: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: ActivityEvent[] }>({ path: `v1/community/activities/${encodeURIComponent(id)}/events`, signal: options?.signal }),
-    },
-    agri: {
-      tasks: (query?: Record<string, string>, options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<AgriTask>>({ path: "v1/agri/tasks", query, signal: options?.signal }),
-      getTask: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<AgriTask>({ path: `v1/agri/tasks/${encodeURIComponent(id)}`, signal: options?.signal }),
-      createTask: (payload: AgriTaskCreateInput) =>
-        transport.request<AgriTask>({ method: "POST", path: "v1/agri/tasks", body: payload }),
-      updateTask: (id: string, payload: Record<string, unknown>) =>
-        transport.request<AgriTask>({ method: "PATCH", path: `v1/agri/tasks/${encodeURIComponent(id)}`, body: payload }),
-      transition: (id: string, payload: { to: string; completionNote?: string }) =>
-        transport.request<AgriTask>({ method: "POST", path: `v1/agri/tasks/${encodeURIComponent(id)}/transition`, body: payload }),
-      events: (id: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: AgriTaskEvent[] }>({ path: `v1/agri/tasks/${encodeURIComponent(id)}/events`, signal: options?.signal }),
-      timeline: (farmId: string, query?: Record<string, string>, options?: { signal?: AbortSignal }) =>
-        transport.request<{ items: Array<{ date: string; type: string; label: string; to: string; recordCreated: boolean }>; total: number; nextCursor: string | null }>({ path: `v1/agri/farms/${encodeURIComponent(farmId)}/timeline`, query, signal: options?.signal }),
-      intelligence: (options?: { signal?: AbortSignal }) =>
-        transport.request<{ metrics: Record<string, number>; priorities: Array<{ reason: string; severity: string; label: string; date: string | null; to: string }>; recent: Array<{ date: string; type: string; label: string; to: string; recordCreated: boolean }> }>({ path: "v1/agri/intelligence", signal: options?.signal }),
-    },
-    ecocoin: {
-      ledger: (query: LedgerQuery = {}, options?: { signal?: AbortSignal }) => {
-        const params: Record<string, string> = {};
-        for (const [key, value] of Object.entries(query)) {
-          if (value !== undefined && value !== null && value !== "") params[key] = String(value);
-        }
-        return transport.request<Paginated<LedgerEntry>>({
-          path: "v1/ecocoin/ledger",
-          query: params,
-          signal: options?.signal,
-        });
-      },
-      summary: (options?: { signal?: AbortSignal }) =>
-        transport.request<EcoCoinSummary>({ path: "v1/ecocoin/summary", signal: options?.signal }),
-      balance: (userId?: string, options?: { signal?: AbortSignal }) =>
-        transport.request<{ userId: string; balance: number }>({
-          path: "v1/ecocoin/balance",
-          query: userId ? ({ userId } as Record<string, string>) : undefined,
-          signal: options?.signal,
-        }),
-      reconcile: (options?: { signal?: AbortSignal }) =>
-        transport.request<EcoCoinReconcile>({ path: "v1/ecocoin/reconcile", signal: options?.signal }),
-      adjust: (payload: EcoCoinAdjustmentInput) =>
-        transport.request<{ entry: LedgerEntry; duplicate: boolean }>({
-          method: "POST",
-          path: "v1/ecocoin/adjustments",
-          body: payload,
-        }),
-      requestAdjustment: (payload: { targetUserId: string; amount: number; entryType: "credit" | "debit"; reason: string }) =>
-        transport.request<AdjustmentRequest>({
-          method: "POST",
-          path: "v1/ecocoin/adjustment-requests",
-          body: payload,
-        }),
-      listAdjustmentRequests: (options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<AdjustmentRequest>>({
-          path: "v1/ecocoin/adjustment-requests",
-          signal: options?.signal,
-        }),
-      approveAdjustmentRequest: (id: string, note?: string) =>
-        transport.request<AdjustmentRequest>({
-          method: "POST",
-          path: `v1/ecocoin/adjustment-requests/${encodeURIComponent(id)}/approve`,
-          body: { note },
-        }),
-      rejectAdjustmentRequest: (id: string, note?: string) =>
-        transport.request<AdjustmentRequest>({
-          method: "POST",
-          path: `v1/ecocoin/adjustment-requests/${encodeURIComponent(id)}/reject`,
-          body: { note },
-        }),
-      executeAdjustmentRequest: (id: string) =>
-        transport.request<{ request: AdjustmentRequest; entry: LedgerEntry; duplicate: boolean }>({
-          method: "POST",
-          path: `v1/ecocoin/adjustment-requests/${encodeURIComponent(id)}/execute`,
-        }),
-    },
-  };
-}
-
-export type ApiClient = ReturnType<typeof createApiClient>;
