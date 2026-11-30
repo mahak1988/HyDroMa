@@ -472,9 +472,16 @@ export type ActivityEvent = { id: string; type: string; actorId: string | null; 
 
 /** Immutable EcoCoin ledger entry. */
 export type LedgerEntry = {
-  id: string; orgId: string; userId: string; entryType: "credit" | "debit"; amount: number;
-  reason: string; source: string; reference: string;
-  challengeId: string | null; participationId: string | null; rewardRuleId: string | null;
+  id: string;
+  userId: string;
+  entryType: string;
+  amount: number;
+  reason: string;
+  source: string;
+  reference: string;
+  challengeId: string | null;
+  participationId: string | null;
+  rewardRuleId: string | null;
   at: string;
 };
 /** Server-side ledger query (real pagination, sorting and filtering). */
