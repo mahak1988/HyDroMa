@@ -12,6 +12,7 @@
     "start": "node src/server.mjs",
     "seed": "node scripts/seed.mjs",
     "reset": "node scripts/reset.mjs",
-    "seed:owner": "node scripts/seed-owner.mjs"
+    "seed:owner": "node scripts/seed-owner.mjs",
+    "seed:don-sample": "node scripts/seed-don-sample.mjs"
   }
 }

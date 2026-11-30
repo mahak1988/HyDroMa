@@ -60,6 +60,34 @@ export function registerEdiRoutes() {
   ]);
   const MAX_EDI_RECORDS = 500;
 
+  /**
+   * Explicit, deterministic unit-alias map: EDI canonical v1 units → the
+   * environmental catalogue's unit vocabulary (`env_parameters.allowed_units_json`).
+   * The EDI contract and the catalogue spell some units differently — the EDI
+   * bridge imports the value unchanged and translates only the UNIT NAME, so
+   * EDI-sourced observations become first-class catalogue rows instead of
+   * being rejected over spelling. Every alias is value-preserving (1:1 scale:
+   * % and percent are both 0–100; m/s and m_per_s are both SI; mm/day ≡ mm
+   * because this bridge accepts P1D daily rows only). A unit without an
+   * explicit alias keeps the previous behaviour: rejected with
+   * `unsupported_unit` — never inferred, never invented.
+   */
+  const EDI_UNIT_ALIASES = Object.freeze({
+    "%": "percent",              // relative_humidity 0–100 scale, value-preserving
+    "degC": "degC",
+    "K": "K",
+    "mm": "mm",
+    "mm/day": "mm",              // daily_sum P1D rows only — 1 mm/day ≡ 1 mm
+    "m/s": "m_per_s",
+    "km/h": "km_per_h",
+    "MJ/m2/day": "MJ_per_m2_day",
+    "m3/m3": "m3_per_m3",
+    "%vol": "percent",           // volume percent 0–100, value-preserving
+    "kPa": "kPa",
+    "hPa": "hPa",
+    "mb": "mb",
+  });
+
   /** Structural contract check; returns [reasonCode, detail] or null. */
   const ediRecordProblem = (record) => {
     if (!record || typeof record !== "object" || Array.isArray(record)) return ["invalid_record", "not an object"];
@@ -199,10 +227,14 @@ export function registerEdiRoutes() {
         .run(envImportId, scope.orgId, farmId, projectId, `${head.dataset_id}@${head.dataset_version}`.slice(0, 200), ctx.user.id, now());
       for (const record of valid) {
         // Unit/range/canonicalisation semantics are shared with every other
-        // environmental import path (single source of truth).
+        // environmental import path (single source of truth). The EDI unit
+        // name is first mapped through the explicit alias table (spelling
+        // only — the value passes through unchanged), then validated like
+        // every other import path.
+        const catalogueUnit = EDI_UNIT_ALIASES[record.unit] ?? record.unit;
         const result = validateEnvRecord(db, scope.orgId, {
           parameter: record.variable,
-          unit: record.unit,
+          unit: catalogueUnit,
           value: record.value,
           observedAt: record.timestamp,
           farmId,
