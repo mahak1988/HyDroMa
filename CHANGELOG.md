@@ -6,6 +6,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-12-01 — owner real-data seed wave (prepared on main over `ea49c277`)
+
+### Added
+
+- **`services/api/scripts/seed-owner.mjs`** — the owner real-data bootstrap
+  (owner directive 2026-12-01, closing the ADR-0014 non-goal and the
+  "real owner data" follow-up recorded by the baseline-items wave): registers
+  the REAL tenant — organization «کشت و صنعت دشت امید نارون» (slug
+  `dasht-omid-naroon`, `kind: business`) with its owner account and
+  membership — and the real estate territory `DON-ESTATE` («املاک کشت و صنعت
+  دشت امید نارون», type `farm`) in the Territory Registry with the §8.2
+  identity payload, `data_kind: "owner_real"` and full provenance of the
+  directive. Honesty by construction: geometry stays `null` with
+  `geometry_status: "awaiting_owner_survey_data"`, water/soil/vegetation/
+  climate/activity/economy are explicit `"unknown"`, and **zero MRV
+  indicator/baseline/evidence/report rows are fabricated** — measured values
+  are registered by the owner via `/platform/mrv` or `/v1/mrv/*`. The script
+  is additive and idempotent (create-if-missing; owner edits and existing
+  passwords are never overwritten; slug conflicts are refused, not renamed),
+  reads credentials only from the environment
+  (`NOJIN_OWNER_EMAIL`/`NOJIN_OWNER_PASSWORD`, never printed or stored) and
+  writes every mutation to the audit trail (`owner.seed.*`).
+- `services/api/tests/owner-seed.test.mjs` — 4 node:test suites: credential
+  refusal (without echoing secrets), seeded rows + honesty unknowns + zero
+  fabricated MRV rows + audit coverage, idempotency/owner-edit/password
+  preservation, and real-API tenancy (`/v1/auth/me`, `/v1/territories`) with
+  tenant isolation and an owner-side MRV indicator creation proving the chain
+  is ready for real data.
+- `docs/reports/2026-12-01-owner-data-seed-and-audit-wave-report.md` — this
+  wave's report, including the requested layer-by-layer audit of the master
+  blueprint program against actual files (18 layers verified with witnesses;
+  verdict: the program's current-phase scope is implemented; the remaining
+  items are exactly the owner-gated/later-phase ones the program itself
+  reserves).
+
+### Changed
+
+- `services/api/package.json` — new `seed:owner` script
+  (`npm run seed:owner -w @eco-nojin/api`).
+- `docs/blueprint/GOALS-STATUS-MATRIX.md` → **v8**: G01/G03/G10 gain the
+  real-owner witnesses (`DON-ESTATE`, `dasht-omid-naroon`,
+  `data_kind: owner_real`); the honesty list now states that the real
+  organization/territory exist while no real restoration project or measured
+  MRV value exists yet; the engineering-VERIFIED table gains the owner-seed
+  suite row.
+
+### Evidence (local run, 2026-12-01, main `ea49c277`, Node 24.22.3)
+
+- `node --test services/api/tests/owner-seed.test.mjs` → **4 pass / 0 fail**.
+- `node --test services/api/tests/*.test.mjs` → **181 tests — 177 pass /
+  0 fail / 4 skipped** (baseline 173+4; skips are the pre-existing opt-in
+  engine-real/exec-worker suites).
+- CLI exercised on a scratch DB: fresh seed created org/account/membership/
+  territory with complete `owner.seed.*` audit rows; second run fully
+  idempotent ("already present", owner edits untouched); run without
+  credentials refused with exit 1 and no partial writes.
+
 ## [Unreleased] — 2026-12-01 — baseline items editor wave (prepared on main over `112695d9`)
 
 ### Added
@@ -224,8 +281,8 @@ Dates are UTC.
 ### Attempted but blocked (recorded honestly)
 
 - Applying `docs/workflows/verify.yml.proposed` into
-  `.github/workflows/verify.yml` (the `check:arch`/`test:arch` CI steps and
-  the `ai-workforce-python` job) was attempted in this session and is still
+  `.github/workflows/verify.yml` (the `check:arch`/`test:arch` CI steps and the
+  `ai-workforce-python` job) was attempted in this session and is still
   refused by the GitHub integration's missing `workflows` permission
   (`403 Resource not accessible by integration` on any workflow-file write).
   The proposal file stays in place; moving it into the workflow remains an
