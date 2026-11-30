@@ -44,6 +44,7 @@ const ProjectDetail = lazy(() => import("../sections/projects/ProjectsModule").t
 const ChallengesModule = lazy(() => import("../sections/rewards/ChallengesModule").then((m) => ({ default: m.ChallengesModule })));
 const RewardsModule = lazy(() => import("../sections/rewards/RewardsModule").then((m) => ({ default: m.RewardsModule })));
 const TerritoriesModule = lazy(() => import("../sections/territory/TerritoriesModule").then((m) => ({ default: m.TerritoriesModule })));
+const MrvModule = lazy(() => import("../sections/science/MrvModule").then((m) => ({ default: m.MrvModule })));
 const VillagesModule = lazy(() => import("../sections/communities/VillagesModule").then((m) => ({ default: m.VillagesModule })));
 const CommunityWorkspace = lazy(() => import("../sections/communities/CommunityWorkspace").then((m) => ({ default: m.CommunityWorkspace })));
 
@@ -98,7 +99,7 @@ const capabilityRoutes = [
   { path: "projects/:id", element: <ProjectDetail /> },
   { path: "projects", element: <ProjectsModule /> },
   { path: "field", element: <ResourceListPage type="surveys" /> },
-  { path: "mrv", element: <ResourceListPage type="sites" /> },
+  { path: "mrv", element: <MrvModule /> },
   { path: "knowledge", element: <ResourceListPage type="articles" /> },
   { path: "reports", element: <ResourceListPage type="reports" /> },
   { path: "administration", element: <CapabilityBoundary module={moduleById("administration")!} /> },
@@ -158,8 +159,8 @@ export const appRoutes = [
         { path: "technology", element: <PageView pageKey="hydroma" path="/technology" /> },
         { path: "partners", element: <PageView pageKey="partner" path="/partners" /> },
         { path: "accessibility", element: <ExtraPageView pageKey="accessibility" path="/accessibility" /> },
-        { path: "privacy", element: <ExtraPageView pageKey="privacy" path="/privacy" /> },
-        { path: "terms", element: <ExtraPageView pageKey="terms" path="/terms" /> },
+        { path: "privacy", element: <PageView pageKey="privacy" path="/privacy" /> },
+        { path: "terms", element: <PageView pageKey="terms" path="/terms" /> },
         { path: "contact", element: <PageView pageKey="contact" path="/contact" /> },
         { path: "partner", element: <PageView pageKey="partner" path="/partner" /> },
         { path: "login", element: <AuthPage /> },
