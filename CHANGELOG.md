@@ -6,6 +6,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-11-30 — platform wiring wave: Territory Registry UI + MRV workspace (prepared on `program/territory-mrv-ui-r1` over main `768085d8`)
+
+### Added
+
+- **`apps/platform/src/sections/science/MrvModule.tsx`** — the MRV workspace
+  (blueprint §20–21, Vertical Slice 6): five tabs wiring the full
+  `/v1/mrv/*` chain — indicators (create/archive, §21.2 completeness),
+  baselines (§21.1), monitoring plans (draft→active→closed transitions),
+  evidence (§21.3 kinds), and reports (draft → values-with-evidence → issue →
+  independent verification). The page surfaces the backend gates honestly:
+  the issue gate's evidence/unit errors and the §21.4 independence refusal
+  are shown verbatim, the verification trail is visible, and the honesty note
+  states the chain produces NO tradeable carbon credit and no scientifically
+  validated model exists.
+- `packages/api-client`: `territories` + `mrv` namespaces and typed payloads
+  (`Territory*`, `MrvIndicator*`, `MrvBaseline*`, `MrvPlan*`, `MrvEvidence*`,
+  `MrvReport*`, `MrvVerification`) — the only legal coupling stays the
+  package contract, never engine/service internals.
+- `apps/platform/src/services/hooks.ts` — 17 query/mutation hooks for the two
+  domains (org-scoped query keys, mutation-only invalidation).
+- `apps/platform/tests/unit/services/MrvModule.test.tsx` — 6 unit tests
+  (listing + honesty note, indicator creation, issue gate, evidence-cited
+  value builder, independence-gate disclosure, viewer role).
+- `apps/platform/tests/mrv.spec.ts` — 3 real e2e tests against the live API:
+  honesty note; indicator → monitoring plan; the full report chain (draft →
+  cited value → issue → independence refusal surfaced verbatim).
+- `docs/reports/2026-11-30-territory-mrv-ui-wave-report.md` — this wave's report.
+
+### Changed
+
+- **`apps/platform/src/sections/territory/TerritoriesModule.tsx`** — rewired
+  from the generic `/v1/resources/landscapes` to the entity-based Territory
+  Registry `/v1/territories` (ADR-0014): typed records (8 types), unique
+  org-scoped code (immutable after creation), hierarchy parent select,
+  optional GeoJSON geometry with client-side validation, archive/restore
+  instead of delete, registry disclosure naming ADR-0014 and the missing GIS
+  capability. E2E (`territories.spec.ts`) re-verified against the live API.
+- `apps/platform/src/app/router.tsx` — `/platform/mrv` now renders
+  `MrvModule` instead of the generic `ResourceListPage type="sites"`.
+- `apps/platform/src/services/capabilities.ts` — M01/M15 capability entries
+  updated to the real API surfaces with precise limitation statements.
+- Unit/e2e suites updated; test harness gains the two namespaces.
+
+### Evidence (local run, 2026-11-30, main `768085d8`, Node 24.22.3 / Python 3.12.16)
+
+- `pnpm run verify` — full chain green (typecheck, lint, boundaries, arch
+  guardrails + tests, tokens, apps manifest, unit 589/589, API 166 pass /
+  0 fail / 4 skipped, build, bundle budget).
+- `pnpm exec playwright test` (territories + mrv specs) — 5 passed / 0 failed
+  (real API + real engine-free persistence; chromium v1255 local run).
+- Backend untouched: zero changes in `services/` — this wave is the recorded
+  "platform module wiring" follow-up.
+
 ## [Unreleased] — 2026-11-29 — CI gates proposal synced (ready to apply) (prepared on `ci/verify-gates-r1` over main `0a85ecfd`)
 
 ### Changed
