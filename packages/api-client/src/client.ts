@@ -99,6 +99,23 @@ export type SoilProfile = {
 
 export type EnvParameter = { code: string; name: string; category: string; dimension: string; canonicalUnit: string; dataType: string; allowedUnits: string[]; minValue: number | null; maxValue: number | null; notes: string | null };
 export type EnvObservation = { id: string; organizationId: string; farmId: string | null; projectId: string | null; importId: string | null; parameter: string; value: number; unit: string; canonicalValue: number; canonicalUnit: string; observedAt: string; depthMm: number | null; source: string; method: string | null; instrument: string | null; quality: string; qualityReasons: string[]; createdAt: string };
+export type EdiImportSummary = {
+  id: string;
+  envImportId: string;
+  contractVersion: string;
+  datasetId: string;
+  datasetVersion: string;
+  sourceId: string;
+  sourceProduct: string;
+  sourceType: string;
+  total: number;
+  imported: number;
+  rejected: number;
+  duplicates: number;
+  rejectedReasons: Record<string, number>;
+  provenance: Record<string, unknown>;
+  createdAt: string;
+};
 
 export type SoilObservation = {
   id: string;
@@ -757,6 +774,10 @@ export function createApiClient(config: ApiClientConfig) {
         transport.request<{ import: { id: string; total: number; imported: number; rejected: number; duplicates: number } }>({ method: "POST", path: "v1/env/imports", body: payload }),
       listImports: (options?: { signal?: AbortSignal }) =>
         transport.request<{ items: Array<{ id: string; filename: string; source: string; status: string; total: number; imported: number; rejected: number; duplicates: number; createdAt: string }>; total: number }>({ path: "v1/env/imports", signal: options?.signal }),
+    },
+    edi: {
+      listImports: (options?: { signal?: AbortSignal }) =>
+        transport.request<{ items: EdiImportSummary[]; total: number }>({ path: "v1/edi/imports", signal: options?.signal }),
     },
     soil: {
       listProfiles: (query?: Record<string, string>, options?: { signal?: AbortSignal }) =>
