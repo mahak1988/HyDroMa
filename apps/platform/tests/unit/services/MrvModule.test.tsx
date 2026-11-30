@@ -32,6 +32,19 @@ const REPORT_DRAFT = {
   updatedAt: "2026-11-30T00:00:00Z",
 };
 
+const BASELINE = {
+  id: "mrvb-1",
+  projectId: null,
+  territoryId: null,
+  title: "Pre-project baseline",
+  asOf: "2026-11-30",
+  items: [] as Array<{ topic: string; value: number; unit: string; source: string; method: string | null; quality: string | null }>,
+  notes: null,
+  status: "registered",
+  createdAt: "2026-11-30T00:00:00Z",
+  updatedAt: "2026-11-30T00:00:00Z",
+};
+
 describe("MrvModule — MRV chain (/v1/mrv/*)", () => {
   it("opens on the indicators tab, shows the honesty note and lists indicators", async () => {
     const api = makeApi();
@@ -78,6 +91,91 @@ describe("MrvModule — MRV chain (/v1/mrv/*)", () => {
       ),
     );
     expect(await screen.findAllByText(/ثبت شد|recorded/i).then((rows) => rows.length)).toBeGreaterThan(0);
+  });
+
+  it("creates a baseline with structured items through the items editor", async () => {
+    const api = makeApi();
+    api.mrv.listIndicators.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.listBaselines.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.listPlans.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.listEvidence.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.listReports.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.createBaseline.mockResolvedValue({ ...BASELINE, items: [{ topic: "Water table depth", value: 42.5, unit: "m", source: "user_entry", method: "manual dip", quality: "high" }] });
+    setActiveRole("owner");
+    setActiveApi(api);
+    renderWithProviders(<MrvModule />);
+
+    fireEvent.click(await screen.findByRole("tab", { name: /مبناهای اولیه|baselines/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /افزودن|add/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText(/عنوان|title/i), { target: { value: "Pre-project baseline" } });
+    fireEvent.change(dialog.getByLabelText(/تاریخ مبنای اولیه|as-of date/i), { target: { value: "2026-11-30" } });
+    fireEvent.click(dialog.getByRole("button", { name: /افزودن مورد|add item/i }));
+    fireEvent.change(dialog.getByLabelText(/موضوع 1|topic 1/i), { target: { value: "Water table depth" } });
+    fireEvent.change(dialog.getByLabelText(/مقدار 1|value 1/i), { target: { value: "42.5" } });
+    fireEvent.change(dialog.getByLabelText(/واحد 1|unit 1/i), { target: { value: "m" } });
+    fireEvent.change(dialog.getByLabelText(/روش \(اختیاری\) 1|method \(optional\) 1/i), { target: { value: "manual dip" } });
+    fireEvent.change(dialog.getByLabelText(/کیفیت \(اختیاری\) 1|quality \(optional\) 1/i), { target: { value: "high" } });
+    fireEvent.click(dialog.getByRole("button", { name: /ذخیره|save/i }));
+
+    await waitFor(() =>
+      expect(api.mrv.createBaseline).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Pre-project baseline",
+          asOf: "2026-11-30",
+          items: [{ topic: "Water table depth", value: 42.5, unit: "m", source: "user_entry", method: "manual dip", quality: "high" }],
+        }),
+      ),
+    );
+  });
+
+  it("blocks an incomplete baseline item client-side (mirrors the §21.1 gate)", async () => {
+    const api = makeApi();
+    api.mrv.listIndicators.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.listBaselines.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.listPlans.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.listEvidence.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.listReports.mockResolvedValue({ items: [], total: 0 });
+    setActiveRole("owner");
+    setActiveApi(api);
+    renderWithProviders(<MrvModule />);
+
+    fireEvent.click(await screen.findByRole("tab", { name: /مبناهای اولیه|baselines/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /افزودن|add/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText(/عنوان|title/i), { target: { value: "Broken item baseline" } });
+    fireEvent.change(dialog.getByLabelText(/تاریخ مبنای اولیه|as-of date/i), { target: { value: "2026-11-30" } });
+    fireEvent.click(dialog.getByRole("button", { name: /افزودن مورد|add item/i }));
+    fireEvent.change(dialog.getByLabelText(/موضوع 1|topic 1/i), { target: { value: "Missing value" } });
+    fireEvent.click(dialog.getByRole("button", { name: /ذخیره|save/i }));
+
+    expect(await screen.findByText(/هر مورد باید موضوع|every item needs/i)).toBeInTheDocument();
+    expect(api.mrv.createBaseline).not.toHaveBeenCalled();
+  });
+
+  it("drops fully empty item rows and submits items as an empty array", async () => {
+    const api = makeApi();
+    api.mrv.listIndicators.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.listBaselines.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.listPlans.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.listEvidence.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.listReports.mockResolvedValue({ items: [], total: 0 });
+    api.mrv.createBaseline.mockResolvedValue(BASELINE);
+    setActiveRole("owner");
+    setActiveApi(api);
+    renderWithProviders(<MrvModule />);
+
+    fireEvent.click(await screen.findByRole("tab", { name: /مبناهای اولیه|baselines/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /افزودن|add/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText(/عنوان|title/i), { target: { value: "Empty rows baseline" } });
+    fireEvent.change(dialog.getByLabelText(/تاریخ مبنای اولیه|as-of date/i), { target: { value: "2026-11-30" } });
+    fireEvent.click(dialog.getByRole("button", { name: /افزودن مورد|add item/i }));
+    fireEvent.click(dialog.getByRole("button", { name: /ذخیره|save/i }));
+
+    await waitFor(() =>
+      expect(api.mrv.createBaseline).toHaveBeenCalledWith(expect.objectContaining({ items: [] })),
+    );
   });
 
   it("switches to the reports tab and issues a draft report through the gate", async () => {
