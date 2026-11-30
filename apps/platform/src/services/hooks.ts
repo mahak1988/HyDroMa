@@ -1,9 +1,9 @@
-﻿/**
+/**
  * Shared query layer for the platform workspace (TanStack Query).
  *
  * Every hook is thin: it reads the authoritative API client from the real
  * session and exposes typed query/mutation results. There is NO fallback to
- * demo data â€” an unreachable backend surfaces as an error state the UI renders
+ * demo data — an unreachable backend surfaces as an error state the UI renders
  * honestly. Non-idempotent mutations are never auto-retried (the transport only
  * retries GET), matching the API client policy.
  */
@@ -17,6 +17,12 @@ import type {
   EcoCoinSummary,
   HicStatus,
   HydromaRun,
+  MrvBaseline,
+  MrvEvidence,
+  MrvIndicator,
+  MrvPlan,
+  MrvReport,
+  MrvVerification,
   SoilProfile,
   SoilObservation,
   EnvParameter,
@@ -25,6 +31,7 @@ import type {
   LedgerQuery,
   Participation,
   RewardRule,
+  Territory,
   VerifyResult,
 } from "@eco-nojin/api-client";
 import type { ResourceType } from "./capabilities";
@@ -38,7 +45,7 @@ function useApi(): ApiClient {
   return useRealSession().api;
 }
 
-/** List a generic resource collection (landscapes, villages, projects, â€¦). */
+/** List a generic resource collection (landscapes, villages, projects, …). */
 export function useResourceList(
   type: ResourceType,
   query: { search?: string } = {},
@@ -814,9 +821,236 @@ export function useCreateSource() {
   return useMutation({ mutationFn: (p: Record<string, unknown>) => api.env.createSource(p), onSuccess: () => { void client.invalidateQueries({ queryKey: ["env"] }); } });
 }
 
+/* --------------------------- Territory Registry -------------------------- */
+
+/** Territory Registry (blueprint §8, ADR-0014): typed, hierarchical, code-addressable. */
+export function useTerritories(): UseQueryResult<{ items: Territory[]; total: number }> {
+  const api = useApi();
+  const organizationId = useActiveOrg();
+  return useQuery({
+    queryKey: ["territories", organizationId ?? ""],
+    queryFn: ({ signal }) => api.territories.list(undefined, { signal }),
+    staleTime: STALE_MS,
+  });
+}
+
+export function useTerritory(id: string): UseQueryResult<Territory> {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["territories", id],
+    queryFn: ({ signal }) => api.territories.get(id, { signal }),
+    enabled: Boolean(id),
+    staleTime: STALE_MS,
+  });
+}
+
+export function useCreateTerritory() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { code: string; name: string; type: string; parentId?: string | null; geom?: Record<string, unknown> | null; data?: Record<string, unknown> }) =>
+      api.territories.create(payload),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["territories"] });
+    },
+  });
+}
+
+export function useUpdateTerritory() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: { name?: string; parentId?: string | null; geom?: Record<string, unknown> | null; status?: "active" | "archived"; data?: Record<string, unknown> } }) =>
+      api.territories.update(id, patch),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["territories"] });
+    },
+  });
+}
+
+/* ------------------------------ MRV chain ------------------------------- */
+
+export function useMrvIndicators(): UseQueryResult<{ items: MrvIndicator[]; total: number }> {
+  const api = useApi();
+  const organizationId = useActiveOrg();
+  return useQuery({
+    queryKey: ["mrv", "indicators", organizationId ?? ""],
+    queryFn: ({ signal }) => api.mrv.listIndicators(undefined, { signal }),
+    staleTime: STALE_MS,
+  });
+}
+
+export function useCreateMrvIndicator() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { code: string; name: string; unit: string; method: string; source: string; measurementPeriod: string; limits?: string | null }) =>
+      api.mrv.createIndicator(payload),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["mrv", "indicators"] });
+    },
+  });
+}
+
+export function useUpdateMrvIndicator() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: { name?: string; method?: string; measurementPeriod?: string; limits?: string | null; status?: "defined" | "archived" } }) =>
+      api.mrv.updateIndicator(id, patch),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["mrv", "indicators"] });
+    },
+  });
+}
+
+export function useMrvBaselines(): UseQueryResult<{ items: MrvBaseline[]; total: number }> {
+  const api = useApi();
+  const organizationId = useActiveOrg();
+  return useQuery({
+    queryKey: ["mrv", "baselines", organizationId ?? ""],
+    queryFn: ({ signal }) => api.mrv.listBaselines(undefined, { signal }),
+    staleTime: STALE_MS,
+  });
+}
+
+export function useCreateMrvBaseline() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { title: string; asOf: string; projectId?: string | null; territoryId?: string | null; notes?: string | null; items?: Array<{ topic: string; value: number; unit: string; source?: string; method?: string | null; quality?: string | null }> }) =>
+      api.mrv.createBaseline(payload),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["mrv", "baselines"] });
+    },
+  });
+}
+
+export function useMrvPlans(): UseQueryResult<{ items: MrvPlan[]; total: number }> {
+  const api = useApi();
+  const organizationId = useActiveOrg();
+  return useQuery({
+    queryKey: ["mrv", "plans", organizationId ?? ""],
+    queryFn: ({ signal }) => api.mrv.listPlans(undefined, { signal }),
+    staleTime: STALE_MS,
+  });
+}
+
+export function useCreateMrvPlan() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { indicatorId: string; baselineId?: string | null; projectId?: string | null; frequency: string; startDate: string; endDate?: string | null }) =>
+      api.mrv.createPlan(payload),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["mrv", "plans"] });
+    },
+  });
+}
+
+export function useTransitionMrvPlan() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, to }: { id: string; to: "active" | "closed" }) => api.mrv.transitionPlan(id, to),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["mrv", "plans"] });
+    },
+  });
+}
+
+export function useMrvEvidence(): UseQueryResult<{ items: MrvEvidence[]; total: number }> {
+  const api = useApi();
+  const organizationId = useActiveOrg();
+  return useQuery({
+    queryKey: ["mrv", "evidence", organizationId ?? ""],
+    queryFn: ({ signal }) => api.mrv.listEvidence(undefined, { signal }),
+    staleTime: STALE_MS,
+  });
+}
+
+export function useCreateMrvEvidence() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { indicatorId: string; planId?: string | null; kind: string; sourceRef?: string | null; collectedAt: string; location?: string | null; quality?: string | null; provenance?: Record<string, unknown> }) =>
+      api.mrv.createEvidence(payload),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["mrv", "evidence"] });
+    },
+  });
+}
+
+export function useMrvReports(): UseQueryResult<{ items: MrvReport[]; total: number }> {
+  const api = useApi();
+  const organizationId = useActiveOrg();
+  return useQuery({
+    queryKey: ["mrv", "reports", organizationId ?? ""],
+    queryFn: ({ signal }) => api.mrv.listReports(undefined, { signal }),
+    staleTime: STALE_MS,
+  });
+}
+
+export function useCreateMrvReport() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { title: string; periodStart: string; periodEnd: string; projectId?: string | null; summary?: string | null }) =>
+      api.mrv.createReport(payload),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["mrv", "reports"] });
+    },
+  });
+}
+
+export function useUpdateMrvReport() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: { values?: Array<{ indicatorId: string; value: number; unit?: string; note?: string | null; evidenceIds?: string[] }> } }) =>
+      api.mrv.updateReport(id, patch),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["mrv", "reports"] });
+    },
+  });
+}
+
+export function useIssueMrvReport() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.mrv.issueReport(id),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["mrv", "reports"] });
+    },
+  });
+}
+
+export function useVerifyMrvReport() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, verdict, notes }: { id: string; verdict: "verified" | "rejected" | "needs_more_evidence"; notes?: string | null }) =>
+      api.mrv.verifyReport(id, { verdict, notes }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["mrv", "reports"] });
+    },
+  });
+}
+
+export function useMrvVerifications(reportId: string): UseQueryResult<{ items: MrvVerification[]; total: number }> {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["mrv", "reports", reportId, "verifications"],
+    queryFn: ({ signal }) => api.mrv.reportVerifications(reportId, { signal }),
+    enabled: Boolean(reportId),
+    staleTime: STALE_MS,
+  });
+}
+
 /* -------------------------------- HIC ---------------------------------- */
 
-/** HIC status â€” read-only, inactive, non-financial foundation. */
+/** HIC status — read-only, inactive, non-financial foundation. */
 export function useHicStatus() {
   const api = useApi();
   return useQuery({

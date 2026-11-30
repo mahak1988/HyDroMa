@@ -44,6 +44,7 @@ const ProjectDetail = lazy(() => import("../sections/projects/ProjectsModule").t
 const ChallengesModule = lazy(() => import("../sections/rewards/ChallengesModule").then((m) => ({ default: m.ChallengesModule })));
 const RewardsModule = lazy(() => import("../sections/rewards/RewardsModule").then((m) => ({ default: m.RewardsModule })));
 const TerritoriesModule = lazy(() => import("../sections/territory/TerritoriesModule").then((m) => ({ default: m.TerritoriesModule })));
+const MrvModule = lazy(() => import("../sections/science/MrvModule").then((m) => ({ default: m.MrvModule })));
 const VillagesModule = lazy(() => import("../sections/communities/VillagesModule").then((m) => ({ default: m.VillagesModule })));
 const CommunityWorkspace = lazy(() => import("../sections/communities/CommunityWorkspace").then((m) => ({ default: m.CommunityWorkspace })));
 
@@ -98,7 +99,7 @@ const capabilityRoutes = [
   { path: "projects/:id", element: <ProjectDetail /> },
   { path: "projects", element: <ProjectsModule /> },
   { path: "field", element: <ResourceListPage type="surveys" /> },
-  { path: "mrv", element: <ResourceListPage type="sites" /> },
+  { path: "mrv", element: <MrvModule /> },
   { path: "knowledge", element: <ResourceListPage type="articles" /> },
   { path: "reports", element: <ResourceListPage type="reports" /> },
   { path: "administration", element: <CapabilityBoundary module={moduleById("administration")!} /> },

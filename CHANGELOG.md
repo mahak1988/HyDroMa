@@ -6,46 +6,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
-## [Unreleased] — 2026-11-29 — model-id alias implemented (prepared on `program/model-id-alias-r1` over main `0a85ecfd`)
+## [Unreleased] — 2026-11-30 — platform wiring wave: Territory Registry UI + MRV workspace (prepared on `program/territory-mrv-ui-r1` over main `768085d8`)
 
 ### Added
 
-- **`services/api/tests/model-id-alias.test.mjs`** — the contract test for the
-  alias below: `GET /v1/models` publishes the dotted registry id, the mapping
-  endpoint accepts both id forms with deep-equal inputs, a dataset-bound run
-  created with the dotted id binds the immutable snapshot and **executes on the
-  real engine** (the worker accepts dotted ids since the witness wave), unknown
-  dotted ids stay fail-closed (422), and the fao56 dotted id resolves to its
-  mapping (a precise `missing model inputs` error, not `no mapping for model`).
-  Honesty guards asserted: the run stays `NOT_VALIDATED`, software maturity
-  stays unset, and the manifest/provenance boundary is pinned explicitly (the
-  worker's manifest echoes its internal short id while the run row preserves
-  the canonical dotted id the client used).
-- `docs/reports/2026-11-29-model-id-alias-wave-report.md` — this wave's report
-  (§1.2 also records the CI-proposal sync delivered on `ci/verify-gates-r1`).
+- **`apps/platform/src/sections/science/MrvModule.tsx`** — the MRV workspace
+  (blueprint §20–21, Vertical Slice 6): five tabs wiring the full
+  `/v1/mrv/*` chain — indicators (create/archive, §21.2 completeness),
+  baselines (§21.1), monitoring plans (draft→active→closed transitions),
+  evidence (§21.3 kinds), and reports (draft → values-with-evidence → issue →
+  independent verification). The page surfaces the backend gates honestly:
+  the issue gate's evidence/unit errors and the §21.4 independence refusal
+  are shown verbatim, the verification trail is visible, and the honesty note
+  states the chain produces NO tradeable carbon credit and no scientifically
+  validated model exists.
+- `packages/api-client`: `territories` + `mrv` namespaces and typed payloads
+  (`Territory*`, `MrvIndicator*`, `MrvBaseline*`, `MrvPlan*`, `MrvEvidence*`,
+  `MrvReport*`, `MrvVerification`) — the only legal coupling stays the
+  package contract, never engine/service internals.
+- `apps/platform/src/services/hooks.ts` — 17 query/mutation hooks for the two
+  domains (org-scoped query keys, mutation-only invalidation).
+- `apps/platform/tests/unit/services/MrvModule.test.tsx` — 6 unit tests
+  (listing + honesty note, indicator creation, issue gate, evidence-cited
+  value builder, independence-gate disclosure, viewer role).
+- `apps/platform/tests/mrv.spec.ts` — 3 real e2e tests against the live API:
+  honesty note; indicator → monitoring plan; the full report chain (draft →
+  cited value → issue → independence refusal surfaced verbatim).
+- `docs/reports/2026-11-30-territory-mrv-ui-wave-report.md` — this wave's report.
 
 ### Changed
 
-- `services/api/src/server.mjs`: `MODEL_MAPPINGS` now also keys the canonical
-  dotted ids (`eco-nojin.hydroma.water-balance`, `eco-nojin.hydroma.fao56-et0`)
-  — two alias lines resolving to the same mappings as the short exec-worker
-  ids. **This closes the prepared follow-up recorded in
-  `docs/reports/2026-11-29-slice1-witness-and-guardrails-report.md` §3**: a run
-  can now be *created* with the registry's own id and bind a dataset snapshot
-  end-to-end (before: 422 `mapping_failed` at the API layer even though the
-  worker already accepted the dotted id).
+- **`apps/platform/src/sections/territory/TerritoriesModule.tsx`** — rewired
+  from the generic `/v1/resources/landscapes` to the entity-based Territory
+  Registry `/v1/territories` (ADR-0014): typed records (8 types), unique
+  org-scoped code (immutable after creation), hierarchy parent select,
+  optional GeoJSON geometry with client-side validation, archive/restore
+  instead of delete, registry disclosure naming ADR-0014 and the missing GIS
+  capability. E2E (`territories.spec.ts`) re-verified against the live API.
+- `apps/platform/src/app/router.tsx` — `/platform/mrv` now renders
+  `MrvModule` instead of the generic `ResourceListPage type="sites"`.
+- `apps/platform/src/services/capabilities.ts` — M01/M15 capability entries
+  updated to the real API surfaces with precise limitation statements.
+- Unit/e2e suites updated; test harness gains the two namespaces.
 
-### Evidence (local run, 2026-11-29, on main `0a85ecfd`, Node 24.22.3 / Python 3.12.16)
+### Evidence (local run, 2026-11-30, main `768085d8`, Node 24.22.3 / Python 3.12.16)
 
-- `node --test services/api/tests/model-id-alias.test.mjs` → 1 pass (~0.4 s,
-  real engine leg included).
-- `node --test services/api/tests/*.test.mjs` → 167 pass / 0 fail / 4 skipped
-  (166 pre-existing + the new alias suite; skips unchanged opt-in suites).
-- `python3 -m pytest engines/hydroma/tests` → 108/108 (engine untouched).
-- `python3 -m pytest engines/ai-workforce/tests` → 99/99 (untouched).
-- `node scripts/architecture-guardrails.mjs` → OK, 38 files scanned;
-  `node --test scripts/architecture-guardrails.test.mjs scripts/check-tokens.test.mjs`
-  → 14 pass / 0 fail.
+- `pnpm run verify` — full chain green (typecheck, lint, boundaries, arch
+  guardrails + tests, tokens, apps manifest, unit 589/589, API 166 pass /
+  0 fail / 4 skipped, build, bundle budget).
+- `pnpm exec playwright test` (territories + mrv specs) — 5 passed / 0 failed
+  (real API + real engine-free persistence; chromium v1255 local run).
+- Backend untouched: zero changes in `services/` — this wave is the recorded
+  "platform module wiring" follow-up.
 
 ## [Unreleased] — 2026-11-29 — CI gates proposal synced (ready to apply) (prepared on `ci/verify-gates-r1` over main `0a85ecfd`)
 

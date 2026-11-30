@@ -34,6 +34,8 @@ export function makeApi() {
     rewards: { listRules: vi.fn(), createRule: vi.fn(), updateRule: vi.fn() },
     challenges: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), transition: vi.fn(), participate: vi.fn(), listParticipations: vi.fn(), verify: vi.fn() },
         ecocoin: { ledger: vi.fn(), summary: vi.fn(), balance: vi.fn(), reconcile: vi.fn(), adjust: vi.fn(), listAdjustmentRequests: vi.fn(), requestAdjustment: vi.fn(), approveAdjustmentRequest: vi.fn(), rejectAdjustmentRequest: vi.fn(), executeAdjustmentRequest: vi.fn() },
+    territories: { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn() },
+    mrv: { listIndicators: vi.fn(), createIndicator: vi.fn(), updateIndicator: vi.fn(), listBaselines: vi.fn(), createBaseline: vi.fn(), listPlans: vi.fn(), createPlan: vi.fn(), transitionPlan: vi.fn(), listEvidence: vi.fn(), createEvidence: vi.fn(), listReports: vi.fn(), getReport: vi.fn(), createReport: vi.fn(), updateReport: vi.fn(), issueReport: vi.fn(), verifyReport: vi.fn(), reportVerifications: vi.fn() },
   };
 }
 

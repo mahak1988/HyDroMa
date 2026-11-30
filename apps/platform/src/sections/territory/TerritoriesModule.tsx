@@ -1,83 +1,108 @@
 import { useMemo, useState } from "react";
 import { useI18n } from "@eco-nojin/i18n";
 import { useRealSession } from "@eco-nojin/auth-client";
+import type { Territory } from "@eco-nojin/api-client";
 import { Badge, Button, Card, CardBody, Dialog, FormAlert, FormRow, Input, useToast } from "@eco-nojin/ui";
 import { ApiBoundary, ApiEmpty } from "../../components/ApiState";
-import { useCreateResource, useDeleteResource, useResourceList, useUpdateResource, type ResourceRecord } from "../../services/hooks";
+import { useCreateTerritory, useTerritories, useUpdateTerritory } from "../../services/hooks";
 import { t as tl } from "../../content/ui";
 
 type Loc = { fa: string; en: string; ar: string };
 
 const L = {
-  eyebrow: { fa: "دادهٔ واقعی از API", en: "Live data from the API", ar: "بيانات حية من الـ API" },
+  eyebrow: { fa: "ثبت‌نام رسمی سرزمین از API واقعی", en: "Live Territory Registry from the API", ar: "سجل الأقاليم الحي من الـ API" },
   title: { fa: "قلمروها و منظرها", en: "Territories & Landscape", ar: "الأقاليم والمنظر" },
   add: { fa: "افزودن قلمرو", en: "Add territory", ar: "إضافة إقليم" },
   search: { fa: "جست‌وجو", en: "Search", ar: "بحث" },
   name: { fa: "نام", en: "Name", ar: "الاسم" },
-  region: { fa: "منطقه", en: "Region", ar: "المنطقة" },
-  country: { fa: "کشور", en: "Country", ar: "البلد" },
-  area: { fa: "مساحت (هکتار)", en: "Area (ha)", ar: "المساحة (هكتار)" },
-  description: { fa: "توضیحات", en: "Description", ar: "الوصف" },
+  code: { fa: "کد یکتا", en: "Unique code", ar: "الرمز الفريد" },
+  codeHint: { fa: "حروف، رقم، نقطه، خط تیره یا زیرخط (۲ تا ۴۰ نویسه)", en: "Letters, digits, dot, dash or underscore (2–40 chars)", ar: "حروف وأرقام ونقطة وشرطة (٢–٤٠ حرفًا)" },
+  type: { fa: "نوع", en: "Type", ar: "النوع" },
+  parent: { fa: "قلمرو والد", en: "Parent territory", ar: "الإقليم الأصل" },
+  status: { fa: "وضعیت", en: "Status", ar: "الحالة" },
+  geom: { fa: "هندسه GeoJSON (اختیاری)", en: "GeoJSON geometry (optional)", ar: "الهندسة الجغرافية (اختياري)" },
   actions: { fa: "عملیات", en: "Actions", ar: "الإجراءات" },
   edit: { fa: "ویرایش", en: "Edit", ar: "تعديل" },
-  delete: { fa: "حذف", en: "Delete", ar: "حذف" },
+  archive: { fa: "آرشیو", en: "Archive", ar: "أرشفة" },
+  restore: { fa: "بازگردانی", en: "Restore", ar: "استعادة" },
   createTitle: { fa: "افزودن قلمرو", en: "Add territory", ar: "إضافة إقليم" },
   editTitle: { fa: "ویرایش قلمرو", en: "Edit territory", ar: "تعديل الإقليم" },
-  deleteTitle: { fa: "حذف قلمرو", en: "Delete territory", ar: "حذف الإقليم" },
-  deleteBody: { fa: "این قلمرو برای همیشه حذف می‌شود.", en: "This territory will be permanently deleted.", ar: "سيتم حذف هذا الإقليم نهائياً." },
   cancel: { fa: "انصراف", en: "Cancel", ar: "إلغاء" },
   save: { fa: "ذخیره", en: "Save", ar: "حفظ" },
-  confirm: { fa: "تأیید", en: "Confirm", ar: "تأكيد" },
   nameRequired: { fa: "نام باید حداقل ۲ حرف باشد.", en: "Name must be at least 2 characters.", ar: "يجب أن يكون الاسم حرفين على الأقل." },
-  areaInvalid: { fa: "مساحت باید عددی نامنفی باشد.", en: "Area must be a non-negative number.", ar: "يجب أن تكون المساحة رقماً غير سالب." },
-  created: { fa: "قلمرو افزوده شد.", en: "Territory added.", ar: "تمت إضافة الإقليم." },
+  codeRequired: { fa: "کد باید با حرف یا رقم شروع شود و ۲ تا ۴۰ نویسه باشد (حرف، رقم، نقطه، زیرخط یا خط تیره).", en: "The code must start with a letter or digit, 2–40 chars (letters, digits, dot, underscore, dash).", ar: "يجب أن يبدأ الرمز بحرف أو رقم ويزيد عن حرفين (٢–٤٠)." },
+  typeRequired: { fa: "یک نوع برای قلمرو انتخاب کنید.", en: "Choose a territory type.", ar: "اختر نوع الإقليم." },
+  geomInvalid: { fa: "هندسه باید یک GeoJSON معتبر با نوع Point، Polygon یا MultiPolygon باشد.", en: "Geometry must be valid GeoJSON of type Point, Polygon or MultiPolygon.", ar: "يجب أن تكون الهندسة GeoJSON صالحة من نوع Point أو Polygon أو MultiPolygon." },
+  created: { fa: "قلمرو در ثبت‌نام رسمی ثبت شد.", en: "Territory registered.", ar: "تم تسجيل الإقليم." },
   updated: { fa: "قلمرو به‌روزرسانی شد.", en: "Territory updated.", ar: "تم تحديث الإقليم." },
-  deleted: { fa: "قلمرو حذف شد.", en: "Territory deleted.", ar: "تم حذف الإقليم." },
   readOnly: { fa: "برای افزودن یا ویرایش به نقش write نیاز دارید.", en: "A write role is required to add or edit.", ar: "يلزم دور كتابة للإضافة أو التعديل." },
   errorTitle: { fa: "خطا", en: "Error", ar: "خطأ" },
-  noGeometry: { fa: "مرزها و هندسهٔ جغرافیایی در این نسخه پشتیبانی نمی‌شود.", en: "Geometry and GIS boundaries are not supported in this release.", ar: "لا يتم دعم الحدود والهندسة الجغرافية في هذا الإصدار." },
+  registryNote: {
+    fa: "این فهرست، ثبت‌نام موجودیت‌محور قلمرو (ADR-0014) است: نوع‌دار، سلسله‌مراتبی و کدآدرس‌پذیر. تحلیل مکانی کامل GIS هنوز پیاده نشده است و هیچ ادعای GISی نمی‌شود.",
+    en: "This is the entity-based Territory Registry (ADR-0014): typed, hierarchical, code-addressable. Full GIS spatial analysis is not implemented and no GIS capability is claimed.",
+    ar: "هذا سجل الأقاليم المعتمد على الكيانات: مُنوَّع وهرمي وقابل للعنونة. التحليل المكاني الكامل غير منفذ ولا يُدَّعى.",
+  },
 };
+
+const TERRITORY_TYPES = [
+  { value: "farm", fa: "مزرعه", en: "Farm", ar: "مزرعة" },
+  { value: "pasture", fa: "مرتع", en: "Pasture", ar: "مرعى" },
+  { value: "watershed", fa: "حوزه آبخیز", en: "Watershed", ar: "حوض مائي" },
+  { value: "village_area", fa: "حریم روستا", en: "Village area", ar: "منطقة قرية" },
+  { value: "protected_area", fa: "منطقه حفاظت‌شده", en: "Protected area", ar: "منطقة محمية" },
+  { value: "restoration_area", fa: "سطح احیا", en: "Restoration area", ar: "منطقة إعادة التأهيل" },
+  { value: "community", fa: "جامعه محلی", en: "Community", ar: "مجتمع محلي" },
+  { value: "other", fa: "سایر", en: "Other", ar: "أخرى" },
+] as const;
 
 const WRITE_ROLES = new Set(["owner", "admin", "manager"]);
 
-type TerritoryForm = { name: string; region: string; country: string; areaHa: string; description: string };
-const EMPTY: TerritoryForm = { name: "", region: "", country: "", areaHa: "", description: "" };
+type TerritoryForm = {
+  code: string;
+  name: string;
+  type: string;
+  parentId: string;
+  geom: string;
+};
+const EMPTY: TerritoryForm = { code: "", name: "", type: "", parentId: "", geom: "" };
 
-function toForm(record: ResourceRecord): TerritoryForm {
+function toForm(record: Territory): TerritoryForm {
   return {
-    name: String(record.name ?? ""),
-    region: String(record.region ?? ""),
-    country: String(record.country ?? ""),
-    areaHa: record.areaHa == null ? "" : String(record.areaHa),
-    description: String(record.description ?? ""),
+    code: record.code,
+    name: record.name,
+    type: record.type,
+    parentId: record.parentId ?? "",
+    geom: record.geom ? JSON.stringify(record.geom) : "",
   };
 }
 
 /**
- * M01 Territories & Landscape — complete territory CRUD vertical slice.
- * UI → api-client → /v1/resources/landscapes → SQLite → response → query cache.
- * Only contract-supported fields; no geometry/GIS is simulated.
+ * M01 Territories & Landscape — the entity-based Territory Registry UI
+ * (blueprint §8, ADR-0014). UI → api-client → /v1/territories → SQLite.
+ * Typed, hierarchical, code-addressable records with optional GeoJSON
+ * geometry; no GIS capability is simulated beyond the registry contract.
  */
 export function TerritoriesModule() {
   const { locale } = useI18n();
   const l = (value: Loc) => tl(value, locale);
-  const { role, activeOrganizationId } = useRealSession();
+  const { role } = useRealSession();
   const canWrite = WRITE_ROLES.has(role ?? "");
   const toast = useToast();
 
-  const [search, setSearch] = useState("");
-  const query = useResourceList("landscapes", { search: search || undefined });
-  const create = useCreateResource("landscapes");
-  const update = useUpdateResource("landscapes");
-  const remove = useDeleteResource("landscapes");
+  const query = useTerritories();
+  const create = useCreateTerritory();
+  const update = useUpdateTerritory();
 
-  const [editing, setEditing] = useState<ResourceRecord | "new" | null>(null);
+  const [editing, setEditing] = useState<Territory | "new" | null>(null);
   const [form, setForm] = useState<TerritoryForm>(EMPTY);
-  const [errors, setErrors] = useState<{ name?: string; areaHa?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; code?: string; type?: string; geom?: string }>({});
   const [serverError, setServerError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<ResourceRecord | null>(null);
 
   const rows = useMemo(() => query.data?.items ?? [], [query.data]);
+  const parentOptions = useMemo(
+    () => rows.filter((row) => (editing === "new" || (editing && row.id !== editing.id))),
+    [rows, editing],
+  );
 
   const openCreate = () => {
     setForm(EMPTY);
@@ -85,7 +110,7 @@ export function TerritoriesModule() {
     setServerError(null);
     setEditing("new");
   };
-  const openEdit = (record: ResourceRecord) => {
+  const openEdit = (record: Territory) => {
     setForm(toForm(record));
     setErrors({});
     setServerError(null);
@@ -93,34 +118,35 @@ export function TerritoriesModule() {
   };
 
   const validate = (): boolean => {
-    const next: { name?: string; areaHa?: string } = {};
+    const next: typeof errors = {};
     if (form.name.trim().length < 2) next.name = l(L.nameRequired);
-    if (form.areaHa.trim() !== "") {
-      const value = Number(form.areaHa);
-      if (!Number.isFinite(value) || value < 0) next.areaHa = l(L.areaInvalid);
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/u.test(form.code.trim())) next.code = l(L.codeRequired);
+    if (!form.type) next.type = l(L.typeRequired);
+    if (form.geom.trim() !== "") {
+      try {
+        const parsed = JSON.parse(form.geom) as { type?: string; coordinates?: unknown };
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !["Point", "Polygon", "MultiPolygon"].includes(parsed.type ?? "") || parsed.coordinates == null) {
+          next.geom = l(L.geomInvalid);
+        }
+      } catch {
+        next.geom = l(L.geomInvalid);
+      }
     }
     setErrors(next);
     return Object.keys(next).length === 0;
   };
 
-  const payload = () => {
-    const body: Record<string, unknown> = { organizationId: activeOrganizationId, name: form.name.trim() };
-    if (form.region.trim() !== "") body.region = form.region.trim();
-    if (form.country.trim() !== "") body.country = form.country.trim();
-    if (form.areaHa.trim() !== "") body.areaHa = Number(form.areaHa);
-    if (form.description.trim() !== "") body.description = form.description.trim();
-    return body;
-  };
-
   const submit = async () => {
     if (!validate()) return;
     setServerError(null);
+    const geom = form.geom.trim() === "" ? null : (JSON.parse(form.geom) as Record<string, unknown>);
+    const patch = { name: form.name.trim(), parentId: form.parentId || null, geom };
     try {
       if (editing === "new") {
-        await create.mutateAsync(payload());
+        await create.mutateAsync({ code: form.code.trim(), type: form.type, ...patch });
         toast.push({ title: l(L.created), tone: "success" });
       } else if (editing) {
-        await update.mutateAsync({ id: String(editing.id), patch: payload() });
+        await update.mutateAsync({ id: editing.id, patch });
         toast.push({ title: l(L.updated), tone: "success" });
       }
       setEditing(null);
@@ -129,19 +155,22 @@ export function TerritoriesModule() {
     }
   };
 
-  const confirmDelete = async () => {
-    if (!deleting) return;
+  const toggleArchive = async (record: Territory) => {
+    const to = record.status === "active" ? "archived" : "active";
     try {
-      await remove.mutateAsync(String(deleting.id));
-      toast.push({ title: l(L.deleted), tone: "success" });
+      await update.mutateAsync({ id: record.id, patch: { status: to } });
+      toast.push({ title: l(L.updated), tone: "success" });
     } catch (error) {
       toast.push({ title: error instanceof Error ? error.message : l(L.errorTitle), tone: "danger" });
-    } finally {
-      setDeleting(null);
     }
   };
 
-  const busy = create.isPending || update.isPending || remove.isPending;
+  const typeLabel = (value: string) => {
+    const found = TERRITORY_TYPES.find((entry) => entry.value === value);
+    return found ? tl({ fa: found.fa, en: found.en, ar: found.ar }, locale) : value;
+  };
+
+  const busy = create.isPending || update.isPending;
 
   return (
     <div className="pl-stack">
@@ -159,13 +188,6 @@ export function TerritoriesModule() {
         )}
       </header>
 
-      <div className="pl-toolbar">
-        <label className="pl-search">
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={l(L.search)} aria-label={l(L.search)} />
-        </label>
-        <span className="pl-count">{query.data ? `${query.data.total}` : ""}</span>
-      </div>
-
       <ApiBoundary state={query}>
         {rows.length === 0 ? (
           <ApiEmpty />
@@ -176,24 +198,28 @@ export function TerritoriesModule() {
                 <table className="pl-table">
                   <thead>
                     <tr>
+                      <th>{l(L.code)}</th>
                       <th>{l(L.name)}</th>
-                      <th>{l(L.region)}</th>
-                      <th>{l(L.country)}</th>
-                      <th>{l(L.area)}</th>
+                      <th>{l(L.type)}</th>
+                      <th>{l(L.parent)}</th>
+                      <th>{l(L.status)}</th>
                       {canWrite ? <th><span className="sr-only">{l(L.actions)}</span></th> : null}
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((record) => (
                       <tr key={record.id}>
-                        <td><span className="pl-rowTitle">{String(record.name ?? record.id)}</span></td>
-                        <td>{record.region ? String(record.region) : "—"}</td>
-                        <td>{record.country ? String(record.country) : "—"}</td>
-                        <td>{record.areaHa == null ? "—" : String(record.areaHa)}</td>
+                        <td><code>{record.code}</code></td>
+                        <td><span className="pl-rowTitle">{record.name}</span></td>
+                        <td>{typeLabel(record.type)}</td>
+                        <td>{record.parentId ? rows.find((r) => r.id === record.parentId)?.name ?? record.parentId : "—"}</td>
+                        <td><Badge tone={record.status === "active" ? "success" : "neutral"}>{record.status}</Badge></td>
                         {canWrite ? (
                           <td className="pl-actionsCell">
                             <Button variant="ghost" size="sm" onClick={() => openEdit(record)}>{l(L.edit)}</Button>
-                            <Button variant="danger" size="sm" onClick={() => setDeleting(record)}>{l(L.delete)}</Button>
+                            <Button variant="ghost" size="sm" onClick={() => void toggleArchive(record)}>
+                              {record.status === "active" ? l(L.archive) : l(L.restore)}
+                            </Button>
                           </td>
                         ) : null}
                       </tr>
@@ -206,7 +232,7 @@ export function TerritoriesModule() {
         )}
       </ApiBoundary>
 
-      <p className="pl-note">{l(L.noGeometry)}</p>
+      <p className="pl-note">{l(L.registryNote)}</p>
 
       <Dialog
         open={editing !== null}
@@ -221,36 +247,60 @@ export function TerritoriesModule() {
       >
         <div className="pl-stack">
           {serverError ? <FormAlert title={l(L.errorTitle)}>{serverError}</FormAlert> : null}
+          <FormRow label={l(L.code)} field="territory-code" required error={errors.code} hint={l(L.codeHint)}>
+            {(props) => (
+              <Input
+                {...props}
+                value={form.code}
+                disabled={editing !== "new"}
+                placeholder="DASHT-OMID-01"
+                onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
+              />
+            )}
+          </FormRow>
           <FormRow label={l(L.name)} field="territory-name" required error={errors.name}>
             {(props) => <Input {...props} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />}
           </FormRow>
-          <FormRow label={l(L.region)} field="territory-region">
-            {(props) => <Input {...props} value={form.region} onChange={(e) => setForm((f) => ({ ...f, region: e.target.value }))} />}
+          <FormRow label={l(L.type)} field="territory-type" required error={errors.type}>
+            {(props) => (
+              <select
+                {...props}
+                value={form.type}
+                onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
+              >
+                <option value="">—</option>
+                {TERRITORY_TYPES.map((entry) => (
+                  <option key={entry.value} value={entry.value}>{tl({ fa: entry.fa, en: entry.en, ar: entry.ar }, locale)}</option>
+                ))}
+              </select>
+            )}
           </FormRow>
-          <FormRow label={l(L.country)} field="territory-country">
-            {(props) => <Input {...props} value={form.country} onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))} />}
+          <FormRow label={l(L.parent)} field="territory-parent">
+            {(props) => (
+              <select
+                {...props}
+                value={form.parentId}
+                onChange={(e) => setForm((f) => ({ ...f, parentId: e.target.value }))}
+              >
+                <option value="">—</option>
+                {parentOptions.map((row) => (
+                  <option key={row.id} value={row.id}>{row.name} ({row.code})</option>
+                ))}
+              </select>
+            )}
           </FormRow>
-          <FormRow label={l(L.area)} field="territory-area" error={errors.areaHa}>
-            {(props) => <Input {...props} inputMode="decimal" value={form.areaHa} onChange={(e) => setForm((f) => ({ ...f, areaHa: e.target.value }))} />}
-          </FormRow>
-          <FormRow label={l(L.description)} field="territory-description">
-            {(props) => <Input {...props} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />}
+          <FormRow label={l(L.geom)} field="territory-geom" error={errors.geom}>
+            {(props) => (
+              <textarea
+                {...props}
+                rows={3}
+                value={form.geom}
+                placeholder='{"type": "Polygon", "coordinates": [[[51.0, 35.7], …]]}'
+                onChange={(e) => setForm((f) => ({ ...f, geom: e.target.value }))}
+              />
+            )}
           </FormRow>
         </div>
-      </Dialog>
-
-      <Dialog
-        open={deleting !== null}
-        onClose={() => setDeleting(null)}
-        title={l(L.deleteTitle)}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setDeleting(null)}>{l(L.cancel)}</Button>
-            <Button variant="danger" onClick={() => void confirmDelete()} disabled={busy}>{l(L.confirm)}</Button>
-          </>
-        }
-      >
-        <p className="pl-body">{l(L.deleteBody)}</p>
       </Dialog>
     </div>
   );
