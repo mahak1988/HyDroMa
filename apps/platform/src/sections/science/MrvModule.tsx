@@ -72,6 +72,21 @@ const L = {
   territory: { fa: "قلمرو", en: "Territory", ar: "الإقليم" },
   notes: { fa: "یادداشت‌ها", en: "Notes", ar: "الملاحظات" },
   itemsCount: { fa: "موارد", en: "Items", ar: "البنود" },
+  itemsSection: { fa: "موارد پایه (اختیاری)", en: "Baseline items (optional)", ar: "بنود الأساس (اختياري)" },
+  itemsHint: {
+    fa: "حداکثر ۱۰۰ مورد؛ هر مورد نیازمند موضوع، مقدار عددی و واحد است. سطرهای کاملاً خالی هنگام ذخیره نادیده گرفته می‌شوند.",
+    en: "Up to 100 items; each needs a topic, a numeric value and a unit. Completely empty rows are dropped on save.",
+    ar: "حتى ١٠٠ بند؛ كل بند يحتاج موضوعًا وقيمة رقمية ووحدة. الصفوف الفارغة تمامًا تُهمل عند الحفظ.",
+  },
+  itemsInvalid: { fa: "هر مورد باید موضوع، مقدار عددی و واحد داشته باشد.", en: "Every item needs a topic, a numeric value and a unit.", ar: "كل بند يحتاج إلى موضوع وقيمة رقمية ووحدة." },
+  addItem: { fa: "افزودن مورد", en: "Add item", ar: "إضافة بند" },
+  removeItem: { fa: "حذف مورد", en: "Remove item", ar: "إزالة البند" },
+  itemTopic: { fa: "موضوع", en: "Topic", ar: "الموضوع" },
+  itemValue: { fa: "مقدار", en: "Value", ar: "القيمة" },
+  itemUnit: { fa: "واحد", en: "Unit", ar: "الوحدة" },
+  itemSource: { fa: "منبع", en: "Source", ar: "المصدر" },
+  itemMethod: { fa: "روش (اختیاری)", en: "Method (optional)", ar: "الطريقة (اختياري)" },
+  itemQuality: { fa: "کیفیت (اختیاری)", en: "Quality (optional)", ar: "الجودة (اختياري)" },
   /* plan fields */
   indicator: { fa: "شاخص", en: "Indicator", ar: "المؤشر" },
   frequency: { fa: "تواتر پایش", en: "Frequency", ar: "التكرار" },
@@ -132,6 +147,11 @@ const WRITE_ROLES = new Set(["owner", "admin", "manager"]);
 const isoDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/u.test(value) && !Number.isNaN(Date.parse(value));
 const codeOk = (value: string) => /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/u.test(value);
 
+/** Draft row of the baseline items editor — `value` stays a string until submit (§21.1 item shape). */
+type BaselineItemDraft = { topic: string; value: string; unit: string; source: string; method: string; quality: string };
+
+const emptyBaselineItem = (): BaselineItemDraft => ({ topic: "", value: "", unit: "", source: "user_entry", method: "", quality: "" });
+
 function selectLabel(items: ReadonlyArray<{ value: string; fa: string; en: string; ar: string }>, locale: string, value: string): string {
   const found = items.find((entry) => entry.value === value);
   return found ? tl({ fa: found.fa, en: found.en, ar: found.ar }, locale) : value;
@@ -182,8 +202,8 @@ export function MrvModule() {
   const [indicatorForm, setIndicatorForm] = useState({ code: "", name: "", unit: "", method: "", source: "measurement", measurementPeriod: "", limits: "" });
   const [indicatorErrors, setIndicatorErrors] = useState<{ code?: string; name?: string; unit?: string; method?: string; measurementPeriod?: string }>({});
 
-  const [baselineForm, setBaselineForm] = useState({ title: "", asOf: "", territoryId: "", notes: "" });
-  const [baselineErrors, setBaselineErrors] = useState<{ title?: string; asOf?: string }>({});
+  const [baselineForm, setBaselineForm] = useState<{ title: string; asOf: string; territoryId: string; notes: string; items: BaselineItemDraft[] }>({ title: "", asOf: "", territoryId: "", notes: "", items: [] });
+  const [baselineErrors, setBaselineErrors] = useState<{ title?: string; asOf?: string; items?: string }>({});
 
   const [planForm, setPlanForm] = useState({ indicatorId: "", frequency: "", startDate: "", endDate: "" });
   const [planErrors, setPlanErrors] = useState<{ indicatorId?: string; frequency?: string; startDate?: string }>({});
@@ -254,6 +274,20 @@ export function MrvModule() {
     const next: typeof baselineErrors = {};
     if (baselineForm.title.trim().length < 2) next.title = l(L.formTitle);
     if (!isoDate(baselineForm.asOf)) next.asOf = l(L.asOf);
+    // Baseline items mirror the backend validation (§21.1): a row is either
+    // fully empty (dropped on save) or complete — topic (≤80), a finite
+    // numeric value and a unit (≤20); method/quality are optional (≤120).
+    // At most 100 items reach the API; the editor cannot add beyond that.
+    const items = baselineForm.items
+      .map((item) => ({ topic: item.topic.trim(), value: item.value.trim(), unit: item.unit.trim(), source: item.source, method: item.method.trim(), quality: item.quality.trim() }))
+      .filter((item) => item.topic !== "" || item.value !== "" || item.unit !== "" || item.method !== "" || item.quality !== "");
+    for (const item of items) {
+      const value = Number(item.value);
+      if (!item.topic || item.topic.length > 80 || item.value === "" || !Number.isFinite(value) || !item.unit || item.unit.length > 20 || item.method.length > 120 || item.quality.length > 120) {
+        next.items = l(L.itemsInvalid);
+        break;
+      }
+    }
     setBaselineErrors(next);
     if (Object.keys(next).length > 0) return;
     try {
@@ -262,9 +296,10 @@ export function MrvModule() {
         asOf: baselineForm.asOf,
         territoryId: baselineForm.territoryId || null,
         notes: baselineForm.notes.trim() || null,
+        items: items.map((item) => ({ topic: item.topic, value: Number(item.value), unit: item.unit, source: item.source, method: item.method || null, quality: item.quality || null })),
       });
       toast.push({ title: l(L.created), tone: "success" });
-      setBaselineForm({ title: "", asOf: "", territoryId: "", notes: "" });
+      setBaselineForm({ title: "", asOf: "", territoryId: "", notes: "", items: [] });
       closeDialog();
     } catch (error) {
       fail(error);
@@ -503,7 +538,7 @@ export function MrvModule() {
                             <td><span className="pl-rowTitle">{row.title}</span></td>
                             <td>{row.asOf}</td>
                             <td>{row.territoryId ?? "—"}</td>
-                            <td>{row.items.length}</td>
+                            <td title={row.items.map((item) => `${item.topic} = ${item.value} ${item.unit}`).join(" · ")}>{row.items.length}</td>
                             <td><Badge tone="neutral">{row.status}</Badge></td>
                           </tr>
                         ))}
@@ -765,6 +800,47 @@ export function MrvModule() {
           <FormRow label={l(L.notes)} field="mrv-baseline-notes">
             {(props) => <textarea {...props} rows={3} value={baselineForm.notes} onChange={(e) => setBaselineForm((f) => ({ ...f, notes: e.target.value }))} />}
           </FormRow>
+          <fieldset>
+            <legend className="text-sm font-medium">{l(L.itemsSection)}</legend>
+            <p className="pl-note">{l(L.itemsHint)}</p>
+            {baselineErrors.items ? <p role="alert" className="text-2xs font-medium text-danger">{baselineErrors.items}</p> : null}
+            <div className="pl-stack">
+              {baselineForm.items.map((item, index) => (
+                <div key={index} className="grid grid-cols-2 gap-2 rounded-lg border p-3 sm:grid-cols-3">
+                  <FormRow label={`${l(L.itemTopic)} ${index + 1}`} field={`mrv-baseline-item-topic-${index}`} required>
+                    {(props) => <Input {...props} value={item.topic} maxLength={80} onChange={(e) => setBaselineForm((f) => ({ ...f, items: f.items.map((row, i) => (i === index ? { ...row, topic: e.target.value } : row)) }))} />}
+                  </FormRow>
+                  <FormRow label={`${l(L.itemValue)} ${index + 1}`} field={`mrv-baseline-item-value-${index}`} required>
+                    {(props) => <Input {...props} inputMode="decimal" value={item.value} onChange={(e) => setBaselineForm((f) => ({ ...f, items: f.items.map((row, i) => (i === index ? { ...row, value: e.target.value } : row)) }))} />}
+                  </FormRow>
+                  <FormRow label={`${l(L.itemUnit)} ${index + 1}`} field={`mrv-baseline-item-unit-${index}`} required>
+                    {(props) => <Input {...props} value={item.unit} maxLength={20} onChange={(e) => setBaselineForm((f) => ({ ...f, items: f.items.map((row, i) => (i === index ? { ...row, unit: e.target.value } : row)) }))} />}
+                  </FormRow>
+                  <FormRow label={`${l(L.itemSource)} ${index + 1}`} field={`mrv-baseline-item-source-${index}`}>
+                    {(props) => (
+                      <select {...props} value={item.source} onChange={(e) => setBaselineForm((f) => ({ ...f, items: f.items.map((row, i) => (i === index ? { ...row, source: e.target.value } : row)) }))}>
+                        {INDICATOR_SOURCES.map((entry) => (
+                          <option key={entry.value} value={entry.value}>{selectLabel(INDICATOR_SOURCES, locale, entry.value)}</option>
+                        ))}
+                      </select>
+                    )}
+                  </FormRow>
+                  <FormRow label={`${l(L.itemMethod)} ${index + 1}`} field={`mrv-baseline-item-method-${index}`}>
+                    {(props) => <Input {...props} value={item.method} maxLength={120} onChange={(e) => setBaselineForm((f) => ({ ...f, items: f.items.map((row, i) => (i === index ? { ...row, method: e.target.value } : row)) }))} />}
+                  </FormRow>
+                  <FormRow label={`${l(L.itemQuality)} ${index + 1}`} field={`mrv-baseline-item-quality-${index}`}>
+                    {(props) => <Input {...props} value={item.quality} maxLength={120} onChange={(e) => setBaselineForm((f) => ({ ...f, items: f.items.map((row, i) => (i === index ? { ...row, quality: e.target.value } : row)) }))} />}
+                  </FormRow>
+                  <div className="col-span-2 sm:col-span-3">
+                    <Button variant="ghost" size="sm" onClick={() => setBaselineForm((f) => ({ ...f, items: f.items.filter((_, i) => i !== index) }))}>{l(L.removeItem)}</Button>
+                  </div>
+                </div>
+              ))}
+              {baselineForm.items.length < 100 ? (
+                <Button variant="secondary" size="sm" onClick={() => setBaselineForm((f) => ({ ...f, items: [...f.items, emptyBaselineItem()] }))}>{l(L.addItem)}</Button>
+              ) : null}
+            </div>
+          </fieldset>
         </div>
       </Dialog>
 
