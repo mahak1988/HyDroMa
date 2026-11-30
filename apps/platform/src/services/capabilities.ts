@@ -79,9 +79,8 @@ export const MODULE_CAPABILITIES: ModuleCapability[] = [
     title: { fa: "قلمرو و منظر", en: "Territories & Landscape", ar: "الأقاليم والمنظر" },
     route: "/platform/territories",
     status: "IMPLEMENTED_WITH_LIMITATIONS",
-    api: ["GET /v1/resources/landscapes", "GET /v1/resources/villages", "POST/PATCH/DELETE /v1/resources/:type"],
-    missing: "Territory CRUD is complete and E2E-verified; geometry/GIS boundaries and cross-entity relations have no backend contract.",
-    resourceType: "landscapes",
+    api: ["GET/POST/PATCH /v1/territories"],
+    missing: "The entity-based Territory Registry (ADR-0014) is wired end-to-end and E2E-verified; full spatial analysis (GIS queries, raster, 3D) has no backend capability and is not simulated.",
   },
   {
     id: "communities",
@@ -225,9 +224,8 @@ export const MODULE_CAPABILITIES: ModuleCapability[] = [
     title: { fa: "پایش و راستی‌آزمایی", en: "MRV", ar: "الرصد والتحقق" },
     route: "/platform/mrv",
     status: "IMPLEMENTED_WITH_LIMITATIONS",
-    api: ["GET /v1/resources/sites", "GET /v1/resources/reports"],
-    missing: "Monitoring records are real; carbon-credit issuance and independent verification are not implemented and are not faked.",
-    resourceType: "sites",
+    api: ["GET/POST/PATCH /v1/mrv/indicators", "GET/POST /v1/mrv/baselines", "GET/POST /v1/mrv/plans", "GET/POST /v1/mrv/evidence", "GET/POST/PATCH /v1/mrv/reports", "POST /v1/mrv/reports/:id/issue", "POST /v1/mrv/reports/:id/verification"],
+    missing: "The full MRV chain (indicators, baselines, plans, evidence, reports, issue, independent verification) is wired and E2E-verified; the chain produces NO tradeable carbon credit and no scientifically validated model backs any number.",
   },
   {
     id: "knowledge",
