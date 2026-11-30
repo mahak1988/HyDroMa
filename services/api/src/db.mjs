@@ -1152,6 +1152,35 @@ export const MIGRATIONS = [
       "CREATE INDEX IF NOT EXISTS idx_territories_org_parent ON territories(org_id, parent_id)",
     ],
   },
+  {
+    version: 13,
+    name: "edi_ingest",
+    statements: [
+      // EDI bridge ingest registry (roadmap priority 3). services/edi owns the
+      // canonical data; this table records what crossed the contract boundary
+      // into the API's environmental store, with dataset-level provenance.
+      `CREATE TABLE IF NOT EXISTS edi_imports (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  env_import_id TEXT REFERENCES env_imports(id) ON DELETE SET NULL,
+  contract_version TEXT NOT NULL,
+  dataset_id TEXT NOT NULL,
+  dataset_version TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  source_product TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  total INTEGER NOT NULL,
+  imported_count INTEGER NOT NULL,
+  rejected_count INTEGER NOT NULL,
+  duplicate_count INTEGER NOT NULL,
+  rejected_reasons TEXT NOT NULL DEFAULT '{}',
+  provenance TEXT NOT NULL DEFAULT '{}',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL
+)`,
+      "CREATE INDEX IF NOT EXISTS idx_edi_imports_org ON edi_imports(org_id, created_at)",
+    ],
+  },
 ];
 
 export function runMigrations(db, migrations = MIGRATIONS) {
