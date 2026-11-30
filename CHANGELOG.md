@@ -281,8 +281,8 @@ Dates are UTC.
 ### Attempted but blocked (recorded honestly)
 
 - Applying `docs/workflows/verify.yml.proposed` into
-  `.github/workflows/verify.yml` (the `check:arch`/`test:arch` CI steps and the
-  `ai-workforce-python` job) was attempted in this session and is still
+  `.github/workflows/verify.yml` (the `check:arch`/`test:arch` CI steps and
+  the `ai-workforce-python` job) was attempted in this session and is still
   refused by the GitHub integration's missing `workflows` permission
   (`403 Resource not accessible by integration` on any workflow-file write).
   The proposal file stays in place; moving it into the workflow remains an
