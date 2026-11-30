@@ -1,0 +1,14 @@
+/** Immutable EcoCoin ledger entry. */
+export type LedgerEntry = {
+  id: string;
+  userId: string;
+  entryType: string;
+  amount: number;
+  reason: string;
+  source: string;
+  reference: string;
+  challengeId: string | null;
+  participationId: string | null;
+  rewardRuleId: string | null;
+  at: string;
+};
