@@ -11,11 +11,20 @@ large offline regression suite; a standalone EDI service with a real source adap
 scientific benchmark harness (`lab/`) exist. The real owner tenant (کشت و صنعت دشت امید
 نارون, `DON-ESTATE`) and one clearly-labelled sample restoration project are seeded. The
 marketplace store backend is complete (user-registered sellers, persisted products/stock,
- four-eyes EcoCoin accounting) and the seller workspace is fully API-connected; **the public
-catalog stays content-backed (hybrid), no payment exists anywhere, HIC is INACTIVE, and
-every scientific model is `NOT_VALIDATED`.** Coordinates are always user-provided: the
-platform owner (Naroon) operates the platform only and never supplies geometry. Capability
-claims follow the four-state model in [`docs/blueprint/README.md`](docs/blueprint/README.md).
+ four-eyes EcoCoin accounting, and a governed seller approval workflow: a seller always
+starts `pending` and only an organization owner/admin — never the registrant — can verify
+or reject it, with a reference note and full audit) and the seller workspace is fully
+API-connected. **Payment and HIC activation sit behind an explicit, auditable
+platform-owner gate** (`/v1/platform/capabilities`: a write-role user requests, the
+configured platform owner decides; the gate records decisions only — no payment runtime
+exists anywhere, HIC stays `INACTIVE`, and its approval covers only the governance
+requirement while D-15/D-24/D-14 remain open). The public catalog stays content-backed
+(hybrid) and every scientific model is `NOT_VALIDATED`. Coordinates are always
+user-provided: the platform owner (Naroon) operates the platform only and never supplies
+geometry; `/platform/territories` guides the owner user through registering the real
+`DON-ESTATE` coordinates (Point capture with WGS84 range checks) while the estate's survey
+data is pending (`awaiting_owner_survey_data`). Capability claims follow the four-state
+model in [`docs/blueprint/README.md`](docs/blueprint/README.md).
 
 ---
 
@@ -23,8 +32,8 @@ claims follow the four-state model in [`docs/blueprint/README.md`](docs/blueprin
 
 | Area | State | Notes |
 |---|---|---|
-| `apps/platform` — unified platform SPA (ADR-0010) | **Implemented** | public core at `/`, workspace at `/platform`; lazy sections: agriculture, communities, territory, projects, rewards/challenges, market, tourism, science, landscape/admin, landscape/field; API-backed pages (market seller workspace fully API-connected: user-registered sellers + persisted stock); PWA basics (manifest, service worker); a11y + bundle-budget gates |
-| `services/api` — real backend | **Implemented** | session auth (scrypt + one-time invite tokens), RBAC (5 roles), audit log, organization-scoped multi-tenancy, `/v1/resources`, `/v1/runs`, engine gateway + engine execution, science, STAC, transparency, `GET /v1/hic/status` (INACTIVE); marketplace store backend complete (user-registered sellers, persisted products/stock, filters), four-eyes EcoCoin adjustments, territory geometry provenance (coordinates are always user-provided); persistence on `node:sqlite`; large test suite incl. tenant-isolation, rate-limit, security, cookie, cors, runs integrity |
+| `apps/platform` — unified platform SPA (ADR-0010) | **Implemented** | public core at `/`, workspace at `/platform`; lazy sections: agriculture, communities, territory, projects, rewards/challenges, market, tourism, science, landscape/admin, landscape/field; API-backed pages (market seller workspace fully API-connected: user-registered sellers + persisted stock + seller approval workflow for owner/admin); territory page guides the owner user through real-coordinate capture (lat/lon Point or GeoJSON) with the awaiting-survey callout for `DON-ESTATE`; HIC page surfaces the owner-approval activation gate; PWA basics (manifest, service worker); a11y + bundle-budget gates |
+| `services/api` — real backend | **Implemented** | session auth (scrypt + one-time invite tokens), RBAC (5 roles), audit log, organization-scoped multi-tenancy, `/v1/resources`, `/v1/runs`, engine gateway + engine execution, science, STAC, transparency, `GET /v1/hic/status` (INACTIVE, with `activationGate` surface); marketplace store backend complete (user-registered sellers, persisted products/stock, filters), seller verification workflow (`POST /v1/catalog/sellers/:id/verification`, owner/admin + four-eyes vs registrant, audited), platform capability gate (`GET /v1/platform/capabilities`, activation requests + platform-owner decision for payment/HIC, fails closed without a configured owner), four-eyes EcoCoin adjustments, territory geometry provenance (coordinates are always user-provided) with WGS84 range validation; persistence on `node:sqlite`; large test suite incl. tenant-isolation, rate-limit, security, cookie, cors, runs integrity |
 | `engines/hydroma` — scientific engine (Python) | **Implemented (NOT_VALIDATED)** | offline core with zero dependencies; FAO-56 + Hargreaves ET0, water balance, soil water, crop water chain, irrigation, GDD/crop growth, drought (3 variants), watershed, groundwater, soil physics, carbon, SDG indicators, … ; optional `connect` package (ADR-0011) for CHIRPS/ERA5/Sentinel-2 acquisition with SSRF-safe fetching and SHA-256 verified cache |
 | `services/edi` — Environmental Data Infrastructure | **Implemented (early)** | canonical data contracts v1 (JSON schema), provenance, quality validation, SQLite/Parquet storage with atomic writes and recovery, security policy; **first REAL source adapter (2026-12-02): Open-Meteo ERA5 archive → canonical v1, four-gate opt-in, offline-tested** |
 | `lab/` — scientific benchmark harness | **Evidence-gathering** | real-data pipeline (acquire/normalize/provenance/quality/consistency/benchmark, SPI/SPEI) with benchmark results and an independent review package; validation ladder promotion is owner-gated |
