@@ -3,47 +3,79 @@ import { Link } from "react-router-dom";
 import { Minus, Plus } from "lucide-react";
 import { useI18n } from "@eco-nojin/i18n";
 import type { TranslationKey } from "@eco-nojin/i18n";
+import { useRealSession } from "@eco-nojin/auth-client";
 import { Alert, Badge, Button, Card, CardBody, CardHeader, Select, Table, TBody, Td, Th, THead, Tr, useToast } from "@eco-nojin/ui";
+import { ApiBoundary } from "../../../components/ApiState";
 import { formatMoney } from "../lib/money";
-import { PRODUCTS, SELLERS, productsBySeller, sellerById } from "../data/catalog";
+import { useApiProducts, useApiSellers, useUpdateApiProduct, type ApiProduct } from "../hooks/api/catalog";
 import { loadOrders } from "../store/orders";
 import { marketPath } from "../lib/paths";
 
 type Movement = { id: string; productId: string; delta: number; at: string };
 
+const L = {
+  liveCatalog: { fa: "کاتالوگ واقعی فروشنده از API", en: "Live seller catalog from the API", ar: "كاتالوغ البائع الحي من الـ API" },
+  liveNote: {
+    fa: "محصولات و موجودی از API واقعی سازمان شما خوانده می‌شود و هر تغییر موجودی بی‌درنگ روی سرور ذخیره می‌گردد.",
+    en: "Products and stock are read from your organization's real API and every stock change is persisted on the server immediately.",
+    ar: "تُقرأ المنتجات والمخزون من الـ API الحقيقي لمنظمتك ويُحفظ كل تغيير في المخزون على الخادم فوراً.",
+  },
+  persistError: { fa: "ذخیرهٔ تغییر موجودی ناموفق بود.", en: "Saving the stock change failed.", ar: "فشل حفظ تغيير المخزون." },
+  noSellers: { fa: "برای این سازمان فروشنده‌ای ثبت نشده است؛ از «فروشگاه‌ها» فروشندهٔ خود را ثبت کنید.", en: "No seller is registered for this organization yet; register yours from Stores.", ar: "لم يُسجَّل أي بائع لهذه المنظمة بعد؛ سجّل بائعك من المتاجر." },
+  noProducts: { fa: "برای این فروشنده هنوز محصولی ثبت نشده است.", en: "No products are registered for this seller yet.", ar: "لم تُسجَّل منتجات لهذا البائع بعد." },
+} as const;
+
+type Loc = { fa: string; en: string; ar: string };
+
+/** Persisted stock for the product after applying the delta (server is authority). */
+const nextStock = (product: ApiProduct, delta: number) => Math.max(0, product.stock + delta);
+
 export function SellerDashboardPage() {
-  const { t, tag, format } = useI18n();
+  const { t, locale, tag, format } = useI18n();
+  const l = (value: Loc) => (locale === "fa" ? value.fa : locale === "ar" ? value.ar : value.en);
   const { push } = useToast();
-  const [sellerId, setSellerId] = useState(SELLERS[0]?.id ?? "");
-  const seller = sellerById(sellerId);
-  const products = productsBySeller(sellerId);
+  const { status } = useRealSession();
 
-  const [stock, setStock] = useState<Record<string, number>>(() =>
-    Object.fromEntries(PRODUCTS.map((product) => [product.id, product.stock])),
+  const sellersQuery = useApiSellers();
+  const productsQuery = useApiProducts();
+  const update = useUpdateApiProduct();
+
+  const sellers = useMemo(() => sellersQuery.data?.items ?? [], [sellersQuery.data]);
+  const [selectedSellerId, setSelectedSellerId] = useState<string | null>(null);
+  const activeSellerId = selectedSellerId ?? sellers[0]?.id ?? "";
+  const seller = sellers.find((item) => item.id === activeSellerId) ?? null;
+
+  const products = useMemo(
+    () => (productsQuery.data?.items ?? []).filter((product) => product.sellerId === activeSellerId),
+    [productsQuery.data, activeSellerId],
   );
-  const [movements, setMovements] = useState<Movement[]>([]);
-  const orders = useMemo(() => loadOrders().filter((order) => order.sellerId === sellerId), [sellerId, movements]);
 
-  const adjust = (productId: string, delta: number) => {
-    setStock((current) => ({ ...current, [productId]: Math.max(0, (current[productId] ?? 0) + delta) }));
-    setMovements((current) => [{ id: `mv-${Date.now()}-${productId}`, productId, delta, at: new Date().toISOString() }, ...current].slice(0, 12));
-    push({ tone: "info", title: t("market.stockNote") });
+  const [movements, setMovements] = useState<Movement[]>([]);
+  const orders = useMemo(() => loadOrders().filter((order) => order.sellerId === activeSellerId), [activeSellerId, movements]);
+
+  const adjust = async (product: ApiProduct, delta: number) => {
+    try {
+      await update.mutateAsync({ id: product.id, patch: { stock: nextStock(product, delta) } });
+      setMovements((current) => [{ id: `mv-${Date.now()}-${product.id}`, productId: product.id, delta, at: new Date().toISOString() }, ...current].slice(0, 12));
+    } catch (error) {
+      push({ tone: "danger", title: error instanceof Error ? error.message : l(L.persistError) });
+    }
   };
 
   const gross = orders.reduce((sum, order) => sum + order.subtotal.amountMinor, 0);
   const currency = orders[0]?.subtotal.currency ?? "IRR";
-  const lowStock = products.filter((product) => (stock[product.id] ?? 0) <= 5).length;
+  const lowStock = products.filter((product) => product.stock <= 5).length;
 
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-fg">{t("market.dashboardTitle")}</h1>
-          <p className="mt-1 text-xs text-fg-muted">{t("market.dashboardSubtitle")}</p>
+          <p className="mt-1 text-xs text-fg-muted">{l(L.liveCatalog)}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Select aria-label={t("market.seller")} value={sellerId} onChange={(event) => setSellerId(event.target.value)} className="w-56">
-            {SELLERS.map((item) => (
+          <Select aria-label={t("market.seller")} value={activeSellerId} onChange={(event) => setSelectedSellerId(event.target.value)} className="w-56">
+            {sellers.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
               </option>
@@ -53,8 +85,8 @@ export function SellerDashboardPage() {
         </div>
       </div>
 
-      <Alert tone="warning" title={t("market.dashboardSubtitle")}>
-        {t("market.stockNote")}
+      <Alert tone="info" title={l(L.liveCatalog)}>
+        {l(L.liveNote)}
       </Alert>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -75,41 +107,51 @@ export function SellerDashboardPage() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.5fr_1fr]">
         <Card className="min-w-0">
-          <CardHeader title={t("market.productsTitle")} subtitle={seller?.name} />
+          <CardHeader title={t("market.productsTitle")} subtitle={seller?.name ?? undefined} />
           <CardBody>
-            <Table caption={t("market.productsTitle")}>
-              <THead>
-                <tr>
-                  <Th>{t("market.navCatalog")}</Th>
-                  <Th>{t("market.priceRange")}</Th>
-                  <Th>{t("market.stock")}</Th>
-                  <Th>{t("market.stockTitle")}</Th>
-                </tr>
-              </THead>
-              <TBody>
-                {products.map((product) => (
-                  <Tr key={product.id}>
-                    <Td>
-                      <Link to={marketPath(`/p/${product.slug}`)} className="text-fg hover:underline">
-                        {product.name}
-                      </Link>
-                    </Td>
-                    <Td className="numeric text-fg-muted">{formatMoney(product.price, tag)}</Td>
-                    <Td className="numeric">{stock[product.id] ?? 0}</Td>
-                    <Td>
-                      <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="sm" aria-label={`${t("market.adjust")} − ${product.name}`} onClick={() => adjust(product.id, -1)}>
-                          <Minus className="size-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button variant="ghost" size="sm" aria-label={`${t("market.intake")} + ${product.name}`} onClick={() => adjust(product.id, +1)}>
-                          <Plus className="size-3.5" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </Td>
-                  </Tr>
-                ))}
-              </TBody>
-            </Table>
+            {status !== "authenticated" ? null : (
+              <ApiBoundary state={productsQuery}>
+                {sellers.length === 0 ? (
+                  <p className="text-2xs text-fg-subtle">{l(L.noSellers)}</p>
+                ) : products.length === 0 ? (
+                  <p className="text-2xs text-fg-subtle">{l(L.noProducts)}</p>
+                ) : (
+                  <Table caption={t("market.productsTitle")}>
+                    <THead>
+                      <tr>
+                        <Th>{t("market.navCatalog")}</Th>
+                        <Th>{t("market.priceRange")}</Th>
+                        <Th>{t("market.stock")}</Th>
+                        <Th>{t("market.stockTitle")}</Th>
+                      </tr>
+                    </THead>
+                    <TBody>
+                      {products.map((product) => (
+                        <Tr key={product.id}>
+                          <Td>
+                            <Link to={marketPath(`/p/${product.slug}`)} className="text-fg hover:underline">
+                              {product.name}
+                            </Link>
+                          </Td>
+                          <Td className="numeric text-fg-muted">{formatMoney(product.price, tag)}</Td>
+                          <Td className="numeric">{product.stock}</Td>
+                          <Td>
+                            <div className="flex items-center gap-1">
+                              <Button variant="ghost" size="sm" aria-label={`${t("market.adjust")} − ${product.name}`} disabled={update.isPending} onClick={() => void adjust(product, -1)}>
+                                <Minus className="size-3.5" aria-hidden="true" />
+                              </Button>
+                              <Button variant="ghost" size="sm" aria-label={`${t("market.intake")} + ${product.name}`} disabled={update.isPending} onClick={() => void adjust(product, +1)}>
+                                <Plus className="size-3.5" aria-hidden="true" />
+                              </Button>
+                            </div>
+                          </Td>
+                        </Tr>
+                      ))}
+                    </TBody>
+                  </Table>
+                )}
+              </ApiBoundary>
+            )}
           </CardBody>
         </Card>
 
@@ -142,7 +184,7 @@ export function SellerDashboardPage() {
                 <ul className="space-y-1.5 text-2xs">
                   {movements.slice(0, 6).map((movement) => (
                     <li key={movement.id} className="flex justify-between gap-2">
-                      <span className="text-fg">{PRODUCTS.find((item) => item.id === movement.productId)?.name ?? movement.productId}</span>
+                      <span className="text-fg">{products.find((item) => item.id === movement.productId)?.name ?? movement.productId}</span>
                       <span className={movement.delta >= 0 ? "numeric text-success" : "numeric text-danger"}>
                         {movement.delta >= 0 ? "+" : ""}
                         {movement.delta}
