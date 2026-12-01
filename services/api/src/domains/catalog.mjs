@@ -45,6 +45,10 @@ export function registerCatalogRoutes() {
         country: row.country,
         region: row.region,
         verification: row.verification,
+        verifiedByUserId: row.verified_by ?? null,
+        verifiedAt: row.verified_at ?? null,
+        verificationNote: row.verification_note || null,
+        createdById: row.created_by ?? null,
         summary: row.summary,
       })),
       nextCursor: null,
@@ -207,6 +211,10 @@ export function registerCatalogRoutes() {
     country: row.country,
     region: row.region,
     verification: row.verification,
+    verifiedByUserId: row.verified_by ?? null,
+    verifiedAt: row.verified_at ?? null,
+    verificationNote: row.verification_note || null,
+    createdById: row.created_by ?? null,
     summary: row.summary,
   });
 
@@ -231,8 +239,8 @@ export function registerCatalogRoutes() {
     }
     const id = newId("sel");
     db.prepare(
-      "INSERT INTO sellers (id, org_id, slug, name, kind, country, region, verification, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
-    ).run(id, orgId, slug, name, kind, str(body.country, 8) || "IR", str(body.region, 120) || "", str(body.summary, 600) || "", now());
+      "INSERT INTO sellers (id, org_id, slug, name, kind, country, region, verification, summary, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
+    ).run(id, orgId, slug, name, kind, str(body.country, 8) || "IR", str(body.region, 120) || "", str(body.summary, 600) || "", ctx.user.id, now());
     audit(db, { orgId, actorId: ctx.user.id, action: "seller.create", entity: "seller", entityId: id, detail: { slug, kind, verification: "pending" } });
     return json(res, 201, sellerView(db.prepare("SELECT * FROM sellers WHERE id = ?").get(id)));
   }, { auth: true });
@@ -265,6 +273,56 @@ export function registerCatalogRoutes() {
       row.id,
     );
     audit(db, { orgId: scope.orgId, actorId: ctx.user.id, action: "seller.update", entity: "seller", entityId: row.id });
+    return json(res, 200, sellerView(db.prepare("SELECT * FROM sellers WHERE id = ?").get(row.id)));
+  }, { auth: true });
+
+  /* ----------------------- seller verification workflow -------------------- */
+  //
+  // Seller verification (owner directive: گردش‌کار تأیید فروشندگان) is an
+  // explicit governance step, never self-claimed. Lifecycle: a user-registered
+  // seller starts 'pending'; an owner/admin DECIDES approve|reject through
+  // POST /v1/catalog/sellers/:id/verification with a note; four-eyes applies —
+  // the deciding user must differ from the seller's registrant when the
+  // registrant is known. A rejected seller can be re-reviewed to 'verified'
+  // once documents arrive; 'verified' is terminal (no auto-revoke).
+  // Every decision is audited with the deciding user, the note and the prior
+  // state, and the catalog views expose who verified what and when.
+  const SELLER_VERIFICATION_TRANSITIONS = {
+    pending: ["verified", "rejected"],
+    rejected: ["verified"],
+    verified: [],
+  };
+
+  route("POST", /^\/v1\/catalog\/sellers\/(?<id>[\w-]+)\/verification$/u, async (req, res, ctx) => {
+    const scope = orgFrom(ctx, new URL(req.url, "http://localhost"));
+    if (scope.error) return fail(res, ...scope.error);
+    if (!["owner", "admin"].includes(scope.membership.role)) {
+      return fail(res, 403, "forbidden", "Only the organization owner or an admin can decide seller verification.");
+    }
+    const row = db.prepare("SELECT * FROM sellers WHERE id = ? AND org_id = ?").get(ctx.params.id, scope.orgId);
+    if (!row) return fail(res, 404, "not_found", "Seller not found.");
+    const body = await readJson(req);
+    const decision = str(body.decision, 10);
+    if (!["approve", "reject"].includes(decision)) {
+      return fail(res, 422, "invalid_decision", "decision must be 'approve' or 'reject'.");
+    }
+    const target = decision === "approve" ? "verified" : "rejected";
+    if (!SELLER_VERIFICATION_TRANSITIONS[row.verification]?.includes(target)) {
+      return fail(res, 409, "not_decidable", `A ${row.verification} seller cannot be ${target} through this workflow.`);
+    }
+    // Four-eyes: the registrant (when recorded) can never verify themselves.
+    if (row.created_by && row.created_by === ctx.user.id) {
+      return fail(res, 403, "self_approval", "The user who registered a seller cannot decide its verification.");
+    }
+    const note = str(body.note, 600);
+    if (target === "verified" && note.length < 2) {
+      return fail(res, 422, "invalid_note", "A verification note (document/reference) is required to approve a seller.");
+    }
+    const at = now();
+    db.prepare("UPDATE sellers SET verification = ?, verified_by = ?, verified_at = ?, verification_note = ? WHERE id = ?").run(
+      target, ctx.user.id, at, note, row.id,
+    );
+    audit(db, { orgId: scope.orgId, actorId: ctx.user.id, action: `seller.verification.${decision}`, entity: "seller", entityId: row.id, detail: { from: row.verification, to: target, note: note || null } });
     return json(res, 200, sellerView(db.prepare("SELECT * FROM sellers WHERE id = ?").get(row.id)));
   }, { auth: true });
 }

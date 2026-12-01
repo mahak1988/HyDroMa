@@ -46,22 +46,55 @@ export function registerHicRoutes() {
       "operation has occurred or is possible through this endpoint.",
   };
 
+  // Activation gate surface (owner directive 2026-12-03): the platform-level
+  // capability gate records whether the platform owner has explicitly approved
+  // HIC activation. An approved decision satisfies ONLY the governance
+  // requirement — the definitional (D-15), commercial (D-24/D-25) and legal
+  // (D-14) requirements stay open, so HIC remains INACTIVE regardless.
+  const GOVERNANCE_REQUIREMENT = "Explicit governance activation separate from this mission";
+  const activationGateFor = () => {
+    const row = db
+      .prepare("SELECT * FROM platform_capability_requests WHERE capability = 'hic' ORDER BY requested_at DESC, rowid DESC LIMIT 1")
+      .get();
+    if (!row) return { gateStatus: "locked", request: null };
+    const gate = {
+      gateStatus: row.status,
+      request: {
+        id: row.id,
+        requestedByUserId: row.requested_by,
+        requestedAt: row.requested_at,
+        requestedNote: row.requested_note || null,
+        decidedByUserId: row.decided_by ?? null,
+        decidedAt: row.decided_at ?? null,
+        decisionNote: row.decision_note || null,
+      },
+    };
+    if (row.status === "approved") {
+      gate.governanceStatus = "OWNER_APPROVAL_RECORDED";
+      gate.remainingActivationRequirements = HIC.futureActivationRequirements.filter((item) => item !== GOVERNANCE_REQUIREMENT);
+    }
+    return gate;
+  };
+
   route(
     "GET",
     /^\/v1\/hic\/status$/u,
     async (req, res, ctx) => {
       const scope = orgFrom(ctx, new URL(req.url, "http://localhost"));
       if (scope.error) return fail(res, ...scope.error);
+      const activationGate = activationGateFor();
       audit(db, {
         orgId: scope.orgId,
         actorId: ctx.user.id,
         action: "hic.status.read",
         entity: "hic",
         entityId: HIC.id,
-        detail: { status: HIC.status },
+        detail: { status: HIC.status, gateStatus: activationGate.gateStatus },
       });
       return json(res, 200, {
         ...HIC,
+        governanceStatus: activationGate.governanceStatus ?? HIC.governanceStatus,
+        activationGate,
         organizationId: scope.orgId,
         readAt: now(),
       });
