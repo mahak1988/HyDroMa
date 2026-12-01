@@ -300,6 +300,26 @@ html[dir="rtl"] .pl-navList a {
   line-height: 1.6;
 }
 
+/* ------------------------------- callouts -------------------------------- */
+
+.pl-callout {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.pl-callout-warning {
+  border-inline-start-color: var(--warning);
+}
+
+.pl-callout-danger {
+  border-inline-start-color: var(--danger);
+}
+
 /* --------------------------------- KPIs --------------------------------- */
 
 .pl-kpis {
