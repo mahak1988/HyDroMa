@@ -12,6 +12,7 @@ import { useRealSession } from "@eco-nojin/auth-client";
 import type { ApiClient } from "@eco-nojin/api-client";
 import type {
   AdjustmentRequest,
+  ApiSeller,
   Challenge,
   EcoCoinReconcile,
   EcoCoinSummary,
@@ -130,16 +131,7 @@ export type CatalogProduct = {
   unit: string;
   stock: number;
 };
-export type CatalogSeller = {
-  id: string;
-  slug: string;
-  name: string;
-  kind: string;
-  country: string;
-  region: string | null;
-  verification: string;
-  summary: string | null;
-};
+export type CatalogSeller = ApiSeller;
 export type CatalogCategory = { id: string; parentId: string | null; labelKey: string };
 export type CatalogPage<T> = { items: T[]; nextCursor: string | null; total: number };
 
@@ -156,8 +148,23 @@ export function useSellers(): UseQueryResult<CatalogPage<CatalogSeller>> {
   const api = useApi();
   return useQuery({
     queryKey: ["catalog", "sellers"],
-    queryFn: ({ signal }) => api.catalog.sellers(undefined, { signal }) as Promise<CatalogPage<CatalogSeller>>,
+    queryFn: ({ signal }) => api.catalog.sellers(undefined, { signal }),
     staleTime: STALE_MS,
+  });
+}
+
+export type SellerVerificationInput = { id: string; decision: "approve" | "reject"; note?: string };
+
+/** Seller verification decision (owner/admin only; four-eyes vs registrant). */
+export function useVerifySeller() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision, note }: SellerVerificationInput) =>
+      api.catalog.verifySeller(id, { decision, note }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["catalog", "sellers"] });
+    },
   });
 }
 
@@ -1057,5 +1064,45 @@ export function useHicStatus() {
     queryKey: ["hic", "status"],
     queryFn: ({ signal }) => api.hic.status({ signal }) as Promise<HicStatus>,
     staleTime: STALE_MS,
+  });
+}
+
+/* ------------------- platform capability gate (payment/HIC) -------------- */
+
+/** Owner-approval gate state for payment and HIC activation. */
+export function usePlatformCapabilities() {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["platform", "capabilities"],
+    queryFn: ({ signal }) => api.platform.capabilities({ signal }),
+    staleTime: STALE_MS,
+  });
+}
+
+/** Request activation of a gated capability (write role required). */
+export function useRequestCapabilityActivation() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ capability, note }: { capability: "payment" | "hic"; note?: string }) =>
+      api.platform.requestActivation(capability, { note }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["platform", "capabilities"] });
+      void client.invalidateQueries({ queryKey: ["hic", "status"] });
+    },
+  });
+}
+
+/** Platform-owner decision on an activation request (owner email allowlist). */
+export function useDecideCapabilityRequest() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision, note }: { id: string; decision: "approve" | "reject"; note?: string }) =>
+      api.platform.decideRequest(id, { decision, note }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["platform", "capabilities"] });
+      void client.invalidateQueries({ queryKey: ["hic", "status"] });
+    },
   });
 }
