@@ -347,12 +347,11 @@ Dates are UTC.
   stabilization, roadmap priority 1 remainder).
 - **API-side dotted-id mapping alias (prepared follow-up).** The worker now
   accepts the canonical dotted registry id, but `MODEL_MAPPINGS` in
-  `services/api/src/server.mjs` still keyed the short ids only, so a run
-  created with the registry's dotted id could not yet bind a dataset snapshot at
-  the API layer (422 `mapping_failed`); runs used the short worker id until the
-  two-line alias was added (since implemented — see the model-id alias entry
-  above). Deliberately left unimplemented that wave to avoid
-  a large core-file rewrite without review; the witness covered the dotted-id
+  `services/api/src/server.mjs` still keys the short ids only, so a run
+  created with the registry's dotted id cannot yet bind a dataset snapshot at
+  the API layer (422 `mapping_failed`); runs use the short worker id until the
+  two-line alias is added. Deliberately left unimplemented this wave to avoid
+  a large core-file rewrite without review; the witness covers the dotted-id
   path at the worker boundary instead.
 
 ### Evidence (local run, 2026-11-29, on main `ef9a33b8`)
