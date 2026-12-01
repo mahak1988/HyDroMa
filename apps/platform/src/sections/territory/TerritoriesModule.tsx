@@ -21,6 +21,14 @@ const L = {
   parent: { fa: "قلمرو والد", en: "Parent territory", ar: "الإقليم الأصل" },
   status: { fa: "وضعیت", en: "Status", ar: "الحالة" },
   geom: { fa: "هندسه GeoJSON (اختیاری)", en: "GeoJSON geometry (optional)", ar: "الهندسة الجغرافية (اختياري)" },
+  coords: { fa: "مختصات", en: "Coordinates", ar: "الإحداثيات" },
+  coordsUserProvided: { fa: "ثبت‌شده توسط کاربر", en: "User-provided", ar: "أدخلها المستخدم" },
+  coordsAwaiting: { fa: "در انتظار دادهٔ کاربر", en: "Awaiting user data", ar: "بانتظار بيانات المستخدم" },
+  coordsNote: {
+    fa: "قاعدهٔ مالک پلتفرم: شرکت نارون فقط مالک/بهره‌بردار پلتفرم است و هرگز مختصات ثبت نمی‌کند. هر مختصات واقعی باید توسط کاربر همان سازمان ارائه و در ثبت‌نامه درج شود؛ منبع هر هندسه (کاربر ارائه‌دهنده و زمان درج) در کنار رکورد نگهداری و پایش می‌شود.",
+    en: "Platform-owner rule: Naroon only owns/operates the platform and never enters coordinates. Every real coordinate must be provided and submitted by a user of the organization; the provenance of every geometry (providing user and time) is stored and audited alongside the record.",
+    ar: "قاعدة مالك المنصة: شركة نارون تملك المنصة وتشغّلها فقط ولا تُدخل الإحداثيات. يجب أن يقدم كل إحداثي حقيقي مستخدم تابع للمنظمة ويُدرج في السجل؛ ويُحفظ مصدر كل هندسة (المستخدم المُدخل ووقت الإدراج) بجانب السجل.",
+  },
   actions: { fa: "عملیات", en: "Actions", ar: "الإجراءات" },
   edit: { fa: "ویرایش", en: "Edit", ar: "تعديل" },
   archive: { fa: "آرشیو", en: "Archive", ar: "أرشفة" },
@@ -170,6 +178,11 @@ export function TerritoriesModule() {
     return found ? tl({ fa: found.fa, en: found.en, ar: found.ar }, locale) : value;
   };
 
+  const coordsLabel = (record: Territory) => {
+    if (record.geomProvenance?.source === "user_provided") return l(L.coordsUserProvided);
+    return l(L.coordsAwaiting);
+  };
+
   const busy = create.isPending || update.isPending;
 
   return (
@@ -202,6 +215,7 @@ export function TerritoriesModule() {
                       <th>{l(L.name)}</th>
                       <th>{l(L.type)}</th>
                       <th>{l(L.parent)}</th>
+                      <th>{l(L.coords)}</th>
                       <th>{l(L.status)}</th>
                       {canWrite ? <th><span className="sr-only">{l(L.actions)}</span></th> : null}
                     </tr>
@@ -213,6 +227,9 @@ export function TerritoriesModule() {
                         <td><span className="pl-rowTitle">{record.name}</span></td>
                         <td>{typeLabel(record.type)}</td>
                         <td>{record.parentId ? rows.find((r) => r.id === record.parentId)?.name ?? record.parentId : "—"}</td>
+                        <td>
+                          <Badge tone={record.geomProvenance?.source === "user_provided" ? "success" : "neutral"}>{coordsLabel(record)}</Badge>
+                        </td>
                         <td><Badge tone={record.status === "active" ? "success" : "neutral"}>{record.status}</Badge></td>
                         {canWrite ? (
                           <td className="pl-actionsCell">
@@ -233,6 +250,8 @@ export function TerritoriesModule() {
       </ApiBoundary>
 
       <p className="pl-note">{l(L.registryNote)}</p>
+
+      <p className="pl-note">{l(L.coordsNote)}</p>
 
       <Dialog
         open={editing !== null}
