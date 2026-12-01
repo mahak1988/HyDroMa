@@ -259,3 +259,529 @@ INSERT OR IGNORE INTO env_parameters (code, name, category, dimension, canonical
   ('wind_speed', 'Wind speed', 'meteorology', 'speed', 'm_per_s', '["m_per_s","km_per_h"]', 0, 120),
   ('solar_radiation', 'Solar radiation', 'meteorology', 'energy_per_area', 'MJ_per_m2_day', '["MJ_per_m2_day"]', 0, 50);
 `;
+
+const SCHEMA = `
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+PRAGMA busy_timeout = 5000;
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  locale TEXT,
+  created_at TEXT NOT NULL,
+  last_active_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS organizations (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  country TEXT NOT NULL DEFAULT 'IR',
+  kind TEXT NOT NULL DEFAULT 'community',
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS memberships (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  joined_at TEXT NOT NULL,
+  UNIQUE (org_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS invites (
+  token_hash TEXT PRIMARY KEY,
+  membership_id TEXT NOT NULL REFERENCES memberships(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  accepted_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS notification_state (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  last_seen_id INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id TEXT,
+  actor_id TEXT,
+  action TEXT NOT NULL,
+  entity TEXT,
+  entity_id TEXT,
+  at TEXT NOT NULL,
+  detail TEXT
+);
+
+CREATE TABLE IF NOT EXISTS categories (
+  id TEXT PRIMARY KEY,
+  parent_id TEXT,
+  label_key TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sellers (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  country TEXT NOT NULL DEFAULT 'IR',
+  region TEXT NOT NULL DEFAULT '',
+  verification TEXT NOT NULL DEFAULT 'pending',
+  summary TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  seller_id TEXT REFERENCES sellers(id) ON DELETE SET NULL,
+  category_id TEXT REFERENCES categories(id),
+  slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  price_minor INTEGER NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'IRR',
+  unit TEXT NOT NULL,
+  stock INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE (org_id, slug)
+);
+
+CREATE TABLE IF NOT EXISTS resources (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  data TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- Phase 3.64 — Rewards & Challenges foundation.
+-- EcoCoin is an INTERNAL, non-tradable participation/reward accounting unit.
+-- No blockchain, no external transfer, no monetary redemption. Amounts are
+-- non-negative integers of internal EcoCoin units.
+
+CREATE TABLE IF NOT EXISTS reward_rules (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  eco_coin_amount INTEGER NOT NULL DEFAULT 0,
+  issuance_limit INTEGER,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (org_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS challenges (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft',
+  eligibility TEXT NOT NULL DEFAULT '',
+  eligible_roles TEXT,
+  completion_criteria TEXT NOT NULL DEFAULT '',
+  verification_method TEXT NOT NULL DEFAULT 'admin_attestation',
+  reward_rule_id TEXT REFERENCES reward_rules(id) ON DELETE SET NULL,
+  start_at TEXT,
+  end_at TEXT,
+  max_participants INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (org_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS challenge_participations (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  challenge_id TEXT NOT NULL REFERENCES challenges(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'joined',
+  verification TEXT,
+  reward_issued INTEGER NOT NULL DEFAULT 0,
+  joined_at TEXT NOT NULL,
+  completed_at TEXT,
+  verified_at TEXT,
+  UNIQUE (org_id, challenge_id, user_id)
+);
+
+-- Immutable ledger. Rows are only ever INSERTed (credits, debits and
+-- compensating corrections). There is no UPDATE/DELETE path: a mistake is
+-- corrected with an opposite compensating entry, never by rewriting history.
+-- UNIQUE (org_id, reference) guarantees idempotent, duplicate-free issuance.
+CREATE TABLE IF NOT EXISTS eco_coin_ledger (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  entry_type TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  source TEXT NOT NULL,
+  reference TEXT NOT NULL,
+  challenge_id TEXT REFERENCES challenges(id) ON DELETE SET NULL,
+  participation_id TEXT REFERENCES challenge_participations(id) ON DELETE SET NULL,
+  reward_rule_id TEXT REFERENCES reward_rules(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (org_id, reference)
+);
+
+-- Phase 3.66 — challenge participation evidence (structured source references,
+-- no file storage). One evidence record per participation; reviewer decision is
+-- recorded on the participation (approved/rejected) and audited.
+CREATE TABLE IF NOT EXISTS challenge_evidence (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  challenge_id TEXT NOT NULL REFERENCES challenges(id) ON DELETE CASCADE,
+  participation_id TEXT NOT NULL REFERENCES challenge_participations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  evidence_type TEXT NOT NULL,
+  source_type TEXT,
+  source_id TEXT,
+  description TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'submitted',
+  created_at TEXT NOT NULL,
+  UNIQUE (org_id, participation_id)
+);
+
+-- Phase 3.69 — agricultural tasks (operational work management). Server-enforced
+-- lifecycle; org-scoped; farm/crop-cycle consistency validated in the API layer.
+CREATE TABLE IF NOT EXISTS agri_tasks (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  farm_id TEXT NOT NULL,
+  crop_cycle_id TEXT,
+  project_id TEXT,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL,
+  priority TEXT NOT NULL DEFAULT 'normal',
+  status TEXT NOT NULL DEFAULT 'draft',
+  assignee_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  planned_start TEXT,
+  due_at TEXT,
+  completed_at TEXT,
+  completed_by TEXT,
+  completion_note TEXT,
+  verified_at TEXT,
+  verified_by TEXT,
+  cancelled_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_agri_tasks_org_farm ON agri_tasks(org_id, farm_id, status);
+CREATE INDEX IF NOT EXISTS idx_agri_tasks_org_status_due ON agri_tasks(org_id, status, due_at);
+CREATE INDEX IF NOT EXISTS idx_agri_tasks_org_assignee ON agri_tasks(org_id, assignee_id);
+CREATE INDEX IF NOT EXISTS idx_agri_tasks_org_farm_created ON agri_tasks(org_id, farm_id, created_at);
+
+CREATE TABLE IF NOT EXISTS agri_task_events (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL REFERENCES agri_tasks(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  at TEXT NOT NULL,
+  detail TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_agri_task_events_task ON agri_task_events(org_id, task_id, at);
+
+-- Phase 3.72 — community activities + participation (org-scoped). A community is
+-- a villages resource; activities/events/participants are all tenant-isolated.
+CREATE TABLE IF NOT EXISTS community_activities (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  community_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'other',
+  status TEXT NOT NULL DEFAULT 'draft',
+  priority TEXT NOT NULL DEFAULT 'normal',
+  planned_start TEXT,
+  planned_end TEXT,
+  actual_start TEXT,
+  completed_at TEXT,
+  cancelled_at TEXT,
+  location TEXT,
+  organizer_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  capacity INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_comm_act_org_comm ON community_activities(org_id, community_id, status);
+CREATE INDEX IF NOT EXISTS idx_comm_act_org_start ON community_activities(org_id, planned_start);
+
+CREATE TABLE IF NOT EXISTS activity_participants (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  activity_id TEXT NOT NULL REFERENCES community_activities(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'registered',
+  registered_at TEXT NOT NULL,
+  confirmed_at TEXT,
+  attended_at TEXT,
+  UNIQUE (org_id, activity_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_activity_participants_act ON activity_participants(org_id, activity_id);
+
+CREATE TABLE IF NOT EXISTS activity_events (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  activity_id TEXT NOT NULL REFERENCES community_activities(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  at TEXT NOT NULL,
+  detail TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_activity_events_act ON activity_events(org_id, activity_id, at);
+
+-- Phase 3.75 — persistent HyDroMA readiness assessments + append-only reviews.
+CREATE TABLE IF NOT EXISTS hydroma_readiness_assessments (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  farm_id TEXT NOT NULL,
+  crop_cycle_id TEXT,
+  contract_id TEXT NOT NULL,
+  contract_version TEXT NOT NULL,
+  rules_version TEXT NOT NULL,
+  state TEXT NOT NULL,
+  snapshot TEXT NOT NULL,
+  sources TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  review_state TEXT NOT NULL DEFAULT 'ASSESSMENT_CREATED',
+  reviewed_by TEXT,
+  reviewed_at TEXT,
+  review_note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_hydroma_assess_org_farm ON hydroma_readiness_assessments(org_id, farm_id, created_at);
+
+CREATE TABLE IF NOT EXISTS hydroma_readiness_reviews (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  assessment_id TEXT NOT NULL REFERENCES hydroma_readiness_assessments(id) ON DELETE CASCADE,
+  decision TEXT NOT NULL,
+  note TEXT,
+  actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hydroma_reviews_assess ON hydroma_readiness_reviews(org_id, assessment_id, at);
+
+-- Phase 3.77 — environmental data source registry (catalog only; NO live acquisition).
+CREATE TABLE IF NOT EXISTS env_sources (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  provider TEXT,
+  description TEXT,
+  url TEXT,
+  status TEXT NOT NULL DEFAULT 'CATALOGUED',
+  integration_status TEXT NOT NULL DEFAULT 'CATALOGUED',
+  data_availability TEXT NOT NULL DEFAULT 'unknown',
+  spatial_coverage TEXT,
+  temporal_coverage TEXT,
+  update_frequency TEXT,
+  variables TEXT,
+  units TEXT,
+  data_format TEXT,
+  access_method TEXT,
+  license TEXT,
+  license_review TEXT NOT NULL DEFAULT 'unknown',
+  provenance_req TEXT,
+  limitations TEXT,
+  contract_version TEXT,
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_env_sources_org_cat ON env_sources(org_id, category);
+
+-- Phase 3.65 — four-eyes manual EcoCoin adjustments.
+-- A sensitive manual correction is requested, then approved/rejected by a
+-- DIFFERENT owner/admin, then executed exactly once. The amount, target user,
+-- organization, entry type and reason are written at request time and are never
+-- mutated by approve/reject/execute. Execution writes a deterministically
+-- referenced ledger entry (adjustment-exec:<id>) so replay is a no-op.
+CREATE TABLE IF NOT EXISTS eco_coin_adjustment_requests (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  requested_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  target_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  entry_type TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'requested',
+  approver_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  decision_note TEXT,
+  decided_at TEXT,
+  executed_at TEXT,
+  execution_reference TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (org_id, execution_reference)
+);
+
+-- Phase 4.1 — MRV subsystem (Monitoring, Reporting, Verification).
+-- Master blueprint §20–21, Vertical Slice 6: Project → Baseline → Indicators →
+-- Monitoring Plan → Observations/Evidence → Analysis → Report → Verification.
+-- Honesty rules taken directly from the blueprint: an indicator must declare a
+-- unit, a method, a source and a measurement period (§21.2); evidence carries
+-- provenance and quality (§21.3); verification is a separate, independent
+-- review — never the report author reviewing their own report (§21.4); and a
+-- report is NOT scientific validation and NEVER a tradeable carbon credit.
+CREATE TABLE IF NOT EXISTS mrv_baselines (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  project_id TEXT,
+  territory_id TEXT,
+  title TEXT NOT NULL,
+  as_of TEXT NOT NULL,
+  items TEXT NOT NULL DEFAULT '[]',
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'registered',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mrv_indicators (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  unit TEXT NOT NULL,
+  method TEXT NOT NULL,
+  source TEXT NOT NULL,
+  measurement_period TEXT NOT NULL,
+  limits TEXT,
+  status TEXT NOT NULL DEFAULT 'defined',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (org_id, code)
+);
+CREATE TABLE IF NOT EXISTS mrv_monitoring_plans (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  indicator_id TEXT NOT NULL REFERENCES mrv_indicators(id) ON DELETE CASCADE,
+  baseline_id TEXT,
+  project_id TEXT,
+  frequency TEXT NOT NULL,
+  start_date TEXT NOT NULL,
+  end_date TEXT,
+  status TEXT NOT NULL DEFAULT 'draft',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mrv_evidence (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  indicator_id TEXT NOT NULL REFERENCES mrv_indicators(id) ON DELETE CASCADE,
+  plan_id TEXT REFERENCES mrv_monitoring_plans(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  source_ref TEXT,
+  collected_at TEXT NOT NULL,
+  location TEXT,
+  quality TEXT,
+  provenance TEXT NOT NULL DEFAULT '{}',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mrv_reports (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  project_id TEXT,
+  title TEXT NOT NULL,
+  period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  summary TEXT,
+  entries TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'draft',
+  issued_at TEXT,
+  issued_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mrv_verifications (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  report_id TEXT NOT NULL REFERENCES mrv_reports(id) ON DELETE CASCADE,
+  verdict TEXT NOT NULL,
+  notes TEXT,
+  reviewer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL
+);
+
+-- Phase 4.1 — Territory Registry (master blueprint §8). A first-class digital
+-- identity per territory: typed, hierarchical, code-addressable, with optional
+-- GeoJSON geometry and the §8.2 identity payload (ownership, resources, climate,
+-- activity, economy, status, monitoring) in the "data" JSON column. The
+-- existing generic landscapes/sites records in "resources" stay untouched;
+-- this registry adds the entity model the blueprint's Territory Registry
+-- (§8.3) calls for.
+CREATE TABLE IF NOT EXISTS territories (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  parent_id TEXT REFERENCES territories(id) ON DELETE SET NULL,
+  geom TEXT,
+  geom_source TEXT NOT NULL DEFAULT 'none'
+    CHECK (geom_source IN ('none','user_provided')),
+  geom_provided_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  geom_provided_at TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  data TEXT NOT NULL DEFAULT '{}',
+  created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (org_id, code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_memberships_user ON memberships(user_id);
+CREATE INDEX IF NOT EXISTS idx_resources_org_type ON resources(org_id, type);
+CREATE INDEX IF NOT EXISTS idx_products_org ON products(org_id);
+CREATE INDEX IF NOT EXISTS idx_reward_rules_org ON reward_rules(org_id);
+CREATE INDEX IF NOT EXISTS idx_challenges_org_status ON challenges(org_id, status);
+CREATE INDEX IF NOT EXISTS idx_participations_challenge ON challenge_participations(org_id, challenge_id);
+CREATE INDEX IF NOT EXISTS idx_participations_user ON challenge_participations(org_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_ledger_org_user ON eco_coin_ledger(org_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_ledger_reference ON eco_coin_ledger(org_id, reference);
+CREATE INDEX IF NOT EXISTS idx_adjust_requests_org_status ON eco_coin_adjustment_requests(org_id, status);
+CREATE INDEX IF NOT EXISTS idx_mrv_baselines_org_project ON mrv_baselines(org_id, project_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_baselines_org_territory ON mrv_baselines(org_id, territory_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_indicators_org ON mrv_indicators(org_id, status);
+CREATE INDEX IF NOT EXISTS idx_mrv_plans_org_indicator ON mrv_monitoring_plans(org_id, indicator_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_plans_org_project ON mrv_monitoring_plans(org_id, project_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_evidence_org_indicator ON mrv_evidence(org_id, indicator_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_evidence_org_plan ON mrv_evidence(org_id, plan_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_reports_org_project ON mrv_reports(org_id, project_id);
+CREATE INDEX IF NOT EXISTS idx_mrv_verifications_org_report ON mrv_verifications(org_id, report_id);
+CREATE INDEX IF NOT EXISTS idx_territories_org_type ON territories(org_id, type);
+CREATE INDEX IF NOT EXISTS idx_territories_org_parent ON territories(org_id, parent_id);
+
+${HYDROMA_RUNS_SCHEMA}
+`;
