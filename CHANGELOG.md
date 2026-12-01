@@ -6,6 +6,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-12-02 — CI-gates wave re-run (self-executed; prepared on main over `aae5cbb4`)
+
+### Attempted but blocked (recorded honestly — fifth confirmation)
+
+- **Re-applying `docs/workflows/verify.yml.proposed` (verbatim, plus the
+  Bundle-budget step) into `.github/workflows/verify.yml` was attempted again
+  this wave** — the owner directive this time: "run the wave again yourself" —
+  and is still refused: `403 Resource not accessible by integration` on the
+  workflow-file write. The integration gateway additionally instructs not to
+  retry with identical parameters and attributes the refusal to the GitHub
+  App's authorization scope: the repository is not inside the App's
+  authorized repository set, or the App lacks the `workflows` permission.
+  This is the **fifth confirmation** of the same limitation (2026-11-28
+  standardization wave, 2026-11-29 witness wave, 2026-11-29 proposal sync,
+  2026-12-01 attempt wave, 2026-12-02 now). No alternative workflow write was
+  attempted — CI behaviour on `main` is unchanged by this wave.
+- **The one-step owner fix is unchanged**: GitHub → Settings → Applications →
+  include `mahak1988/HyDroMa` in the GitHub App's authorized repositories
+  (organization repositories additionally need the org admin's approval), or
+  grant the App the `workflows` permission; after either, the proposal
+  applies (or this wave re-runs itself) and the full `pnpm run verify` chain —
+  typecheck → lint → boundaries → check:arch → test:arch → tokens → apps
+  manifest → unit → API → build → bundle budget, plus the
+  `ai-workforce-python` governance job — executes end-to-end in CI instead of
+  the red-at-Install legacy workflow.
+
+### Evidence (observed 2026-12-02, main `aae5cbb4`)
+
+- Check runs on the latest main push (`aae5cbb4`, the previous wave's
+  CHANGELOG commit, run
+  https://github.com/mahak1988/HyDroMa/actions/runs/46706340715): `verify` —
+  **failure** (15 s, failed at the Install step — consistent with the
+  2026-11-28 pnpm-12 root-cause analysis: `--no-audit --no-fund` are removed
+  flags in pnpm 12 → `unexpected argument`); `hydroma-python` — **success**
+  (19 s). Same shape as the `5deaba5` observation of 2026-12-01 (run
+  46701207368): the gates this directive asks to observe on main pushes stay
+  `verify` red at Install + `hydroma-python` green until the proposal is
+  applied.
+- This CHANGELOG commit itself pushes to `main`, so CI runs the same legacy
+  workflow on it — `verify` red at Install, `hydroma-python` green — the
+  expected visible state until the owner applies the one-step fix.
+
 ## [Unreleased] — 2026-12-01 — CI verify-gates application attempt (prepared on main over `5deaba5`)
 
 ### Attempted but blocked (recorded honestly — fourth confirmation)
