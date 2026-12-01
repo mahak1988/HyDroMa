@@ -24,6 +24,24 @@ const L = {
   coords: { fa: "مختصات", en: "Coordinates", ar: "الإحداثيات" },
   coordsUserProvided: { fa: "ثبت‌شده توسط کاربر", en: "User-provided", ar: "أدخلها المستخدم" },
   coordsAwaiting: { fa: "در انتظار دادهٔ کاربر", en: "Awaiting user data", ar: "بانتظار بيانات المستخدم" },
+  registerCoords: { fa: "ثبت مختصات واقعی", en: "Register real coordinates", ar: "تسجيل الإحداثيات الحقيقية" },
+  awaitingTitle: { fa: "قلمرو بدون مختصات", en: "Territory without coordinates", ar: "إقليم بلا إحداثيات" },
+  awaitingBody: {
+    fa: "هیچ مختصاتی برای این قلمرو ثبت نشده است. طبق قاعدهٔ مالک پلتفرم، شرکت نارون فقط مالک پلتفرم است و هرگز مختصات وارد نمی‌کند؛ تنها کاربر مالک می‌تواند مختصات واقعی را ارائه دهد.",
+    en: "No coordinates are recorded for this territory yet. Per the platform-owner rule, Naroon only owns the platform and never enters coordinates; only the owner user can provide the real coordinates.",
+    ar: "لم تُسجل أي إحداثيات لهذا الإقليم بعد. وفق قاعدة مالك المنصة، تملك شركة نارون المنصة فقط ولا تُدخل الإحداثيات؛ مستخدم المالك وحده يقدم الإحداثيات الحقيقية.",
+  },
+  lat: { fa: "عرض جغرافیایی (WGS84)", en: "Latitude (WGS84)", ar: "خط العرض (WGS84)" },
+  lon: { fa: "طول جغرافیایی (WGS84)", en: "Longitude (WGS84)", ar: "خط الطول (WGS84)" },
+  latlonHint: {
+    fa: "در صورت ورود هر دو مقدار، یک مختصات نقطه‌ای [طول، عرض] ساخته می‌شود؛ نمایش عرض و طول، ثبت واقعی توسط کاربر است و پلتفرم هیچ مقداری پیشنهاد نمی‌دهد.",
+    en: "If both values are entered, a Point [lon, lat] geometry is built from them. You enter the real values; the platform never suggests coordinates.",
+    ar: "عند إدخال القيمتين يُبنى إحداثي نقطي [الطول، العرض]. المستخدم يُدخل القيم الحقيقية والمنصة لا تقترح شيئًا.",
+  },
+  latInvalid: { fa: "عرض جغرافیایی باید عددی بین ‎−90‎ و ‎+90‎ باشد.", en: "Latitude must be a number between -90 and +90.", ar: "يجب أن يكون خط العرض رقمًا بين ‎-90‎ و ‎+90‎." },
+  lonInvalid: { fa: "طول جغرافیایی باید عددی بین ‎−180‎ و ‎+180‎ باشد.", en: "Longitude must be a number between -180 and +180.", ar: "يجب أن يكون خط الطول رقمًا بين ‎-180‎ و ‎+180‎." },
+  latlonPartial: { fa: "برای ثبت مختصات نقطه‌ای، هر دو مقدار عرض و طول لازم است.", en: "Both latitude and longitude are required to register a point.", ar: "يلزم إدخال خط العرض وخط الطول معًا." },
+  providedAt: { fa: "زمان ثبت", en: "Provided at", ar: "وقت الإدخال" },
   coordsNote: {
     fa: "قاعدهٔ مالک پلتفرم: شرکت نارون فقط مالک/بهره‌بردار پلتفرم است و هرگز مختصات ثبت نمی‌کند. هر مختصات واقعی باید توسط کاربر همان سازمان ارائه و در ثبت‌نامه درج شود؛ منبع هر هندسه (کاربر ارائه‌دهنده و زمان درج) در کنار رکورد نگهداری و پایش می‌شود.",
     en: "Platform-owner rule: Naroon only owns/operates the platform and never enters coordinates. Every real coordinate must be provided and submitted by a user of the organization; the provenance of every geometry (providing user and time) is stored and audited alongside the record.",
@@ -71,8 +89,10 @@ type TerritoryForm = {
   type: string;
   parentId: string;
   geom: string;
+  lat: string;
+  lon: string;
 };
-const EMPTY: TerritoryForm = { code: "", name: "", type: "", parentId: "", geom: "" };
+const EMPTY: TerritoryForm = { code: "", name: "", type: "", parentId: "", geom: "", lat: "", lon: "" };
 
 function toForm(record: Territory): TerritoryForm {
   return {
@@ -81,8 +101,17 @@ function toForm(record: Territory): TerritoryForm {
     type: record.type,
     parentId: record.parentId ?? "",
     geom: record.geom ? JSON.stringify(record.geom) : "",
+    lat: "",
+    lon: "",
   };
 }
+
+/** Territory data payload for owner-real records awaiting the owner survey (DON-ESTATE pattern). */
+const awaitingOwnerSurvey = (record: Territory): boolean => {
+  if (record.geom) return false;
+  const data = record.data as { geography?: { geometry_status?: string } } | null | undefined;
+  return data?.geography?.geometry_status === "awaiting_owner_survey_data";
+};
 
 /**
  * M01 Territories & Landscape — the entity-based Territory Registry UI
@@ -130,7 +159,16 @@ export function TerritoriesModule() {
     if (form.name.trim().length < 2) next.name = l(L.nameRequired);
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/u.test(form.code.trim())) next.code = l(L.codeRequired);
     if (!form.type) next.type = l(L.typeRequired);
-    if (form.geom.trim() !== "") {
+    const hasLat = form.lat.trim() !== "";
+    const hasLon = form.lon.trim() !== "";
+    if (hasLat !== hasLon) {
+      next.geom = l(L.latlonPartial);
+    } else if (hasLat && hasLon) {
+      const lat = Number(form.lat.trim());
+      const lon = Number(form.lon.trim());
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90) next.geom = l(L.latInvalid);
+      else if (!Number.isFinite(lon) || lon < -180 || lon > 180) next.geom = l(L.lonInvalid);
+    } else if (form.geom.trim() !== "") {
       try {
         const parsed = JSON.parse(form.geom) as { type?: string; coordinates?: unknown };
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !["Point", "Polygon", "MultiPolygon"].includes(parsed.type ?? "") || parsed.coordinates == null) {
@@ -147,7 +185,14 @@ export function TerritoriesModule() {
   const submit = async () => {
     if (!validate()) return;
     setServerError(null);
-    const geom = form.geom.trim() === "" ? null : (JSON.parse(form.geom) as Record<string, unknown>);
+    let geom: Record<string, unknown> | null = null;
+    if (form.lat.trim() !== "" && form.lon.trim() !== "") {
+      // Real coordinates come from the owner user (typed here) — the platform
+      // never supplies or guesses geometry. Stored as GeoJSON [lon, lat].
+      geom = { type: "Point", coordinates: [Number(form.lon.trim()), Number(form.lat.trim())] };
+    } else if (form.geom.trim() !== "") {
+      geom = JSON.parse(form.geom) as Record<string, unknown>;
+    }
     const patch = { name: form.name.trim(), parentId: form.parentId || null, geom };
     try {
       if (editing === "new") {
@@ -184,6 +229,7 @@ export function TerritoriesModule() {
   };
 
   const busy = create.isPending || update.isPending;
+  const awaitingRecords = useMemo(() => rows.filter(awaitingOwnerSurvey), [rows]);
 
   return (
     <div className="pl-stack">
@@ -202,6 +248,22 @@ export function TerritoriesModule() {
       </header>
 
       <ApiBoundary state={query}>
+        {awaitingRecords.length > 0 && !query.isLoading ? (
+          <div className="pl-callout pl-callout-warning" role="status">
+            <Badge tone="warning">{l(L.awaitingTitle)}</Badge>
+            <p className="pl-body">{l(L.awaitingBody)}</p>
+            {canWrite ? (
+              <ul className="pl-list">
+                {awaitingRecords.map((record) => (
+                  <li key={record.id} className="pl-actionsCell">
+                    <span className="pl-listTitle">{record.name} ({record.code})</span>
+                    <Button variant="secondary" size="sm" onClick={() => openEdit(record)}>{l(L.registerCoords)}</Button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
         {rows.length === 0 ? (
           <ApiEmpty />
         ) : (
@@ -228,7 +290,11 @@ export function TerritoriesModule() {
                         <td>{typeLabel(record.type)}</td>
                         <td>{record.parentId ? rows.find((r) => r.id === record.parentId)?.name ?? record.parentId : "—"}</td>
                         <td>
-                          <Badge tone={record.geomProvenance?.source === "user_provided" ? "success" : "neutral"}>{coordsLabel(record)}</Badge>
+                          <span title={record.geomProvenance?.providedAt ? `${l(L.providedAt)}: ${record.geomProvenance.providedAt}` : undefined}>
+                            <Badge tone={record.geomProvenance?.source === "user_provided" ? "success" : "neutral"}>
+                              {coordsLabel(record)}
+                            </Badge>
+                          </span>
                         </td>
                         <td><Badge tone={record.status === "active" ? "success" : "neutral"}>{record.status}</Badge></td>
                         {canWrite ? (
@@ -308,7 +374,31 @@ export function TerritoriesModule() {
               </select>
             )}
           </FormRow>
-          <FormRow label={l(L.geom)} field="territory-geom" error={errors.geom}>
+          <FormRow label={l(L.lat)} field="territory-lat" error={errors.geom && (form.lat.trim() === "") !== (form.lon.trim() === "") ? errors.geom : undefined} hint={l(L.latlonHint)}>
+            {(props) => (
+              <Input
+                {...props}
+                type="text"
+                inputMode="decimal"
+                value={form.lat}
+                placeholder="35.6892"
+                onChange={(e) => setForm((f) => ({ ...f, lat: e.target.value }))}
+              />
+            )}
+          </FormRow>
+          <FormRow label={l(L.lon)} field="territory-lon" error={errors.geom && (form.lat.trim() === "") !== (form.lon.trim() === "") ? errors.geom : undefined}>
+            {(props) => (
+              <Input
+                {...props}
+                type="text"
+                inputMode="decimal"
+                value={form.lon}
+                placeholder="51.3890"
+                onChange={(e) => setForm((f) => ({ ...f, lon: e.target.value }))}
+              />
+            )}
+          </FormRow>
+          <FormRow label={l(L.geom)} field="territory-geom" error={errors.geom && !((form.lat.trim() === "") !== (form.lon.trim() === "")) ? errors.geom : undefined}>
             {(props) => (
               <textarea
                 {...props}
