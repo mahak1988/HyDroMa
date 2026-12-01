@@ -104,3 +104,43 @@ test("restoration gates: territory link, baseline before activation, report befo
   await call(base, `/v1/resources/projects/${plain.id}/transition`, { method: "POST", cookie: owner, body: { to: "active" } });
   await call(base, `/v1/resources/projects/${plain.id}/transition`, { method: "POST", cookie: owner, body: { to: "completed" } });
 });
+
+test("coordinates provenance: geometry is always user-provided and audited", async (t) => {
+  const base = await mk(t);
+  const owner = await bootstrap(base, "own@geo.local", "Geo Org");
+  const org = (await call(base, "/v1/organizations", { cookie: owner })).json.items[0];
+  const ownerId = (await call(base, "/v1/auth/me", { cookie: owner })).json.user.id;
+
+  // Created WITHOUT geometry: provenance states 'none' — nothing is guessed
+  // and the platform never supplies coordinates.
+  const bare = (await call(base, "/v1/territories", { method: "POST", cookie: owner, body: { code: "NG01", name: "No Geometry Yet", type: "farm" }, expect: 201 })).json;
+  assert.equal(bare.geom, null);
+  assert.equal(bare.geomProvenance.source, "none");
+  assert.equal(bare.geomProvenance.providedByUserId, null);
+
+  // A user (a manager with a write role) provides the real coordinates; the
+  // server records WHO and WHEN.
+  const manager = await invite(base, owner, org.id, "mgr@geo.local", "manager");
+  const provided = (await call(base, "/v1/territories", { method: "POST", cookie: manager.cookie, body: { code: "GP01", name: "User Provided", type: "farm", geom: POLYGON }, expect: 201 })).json;
+  assert.equal(provided.geomProvenance.source, "user_provided");
+  assert.equal(provided.geomProvenance.providedByUserId, manager.id);
+  assert.ok(provided.geomProvenance.providedAt);
+
+  // Replacing the geometry re-attributes provenance to the new provider.
+  const replaced = (await call(base, `/v1/territories/${provided.id}`, { method: "PATCH", cookie: owner, body: { geom: POLYGON } })).json;
+  assert.equal(replaced.geomProvenance.source, "user_provided");
+  assert.equal(replaced.geomProvenance.providedByUserId, ownerId);
+
+  // Clearing the geometry clears the provenance.
+  const cleared = (await call(base, `/v1/territories/${provided.id}`, { method: "PATCH", cookie: owner, body: { geom: null } })).json;
+  assert.equal(cleared.geom, null);
+  assert.equal(cleared.geomProvenance.source, "none");
+  assert.equal(cleared.geomProvenance.providedByUserId, null);
+
+  // The provenance is visible on reads (list + detail).
+  const listed = (await call(base, "/v1/territories?type=farm", { cookie: owner })).json;
+  const row = listed.items.find((item) => item.id === bare.id);
+  assert.equal(row.geomProvenance.source, "none");
+  const detail = (await call(base, `/v1/territories/${bare.id}`, { cookie: owner })).json;
+  assert.equal(detail.geomProvenance.source, "none");
+});
