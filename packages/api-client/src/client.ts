@@ -324,6 +324,12 @@ export type Territory = {
   type: string;
   parentId: string | null;
   geom: { type: "Point" | "Polygon" | "MultiPolygon"; coordinates: unknown } | null;
+  /** Coordinates provenance — every geometry is user-provided; the platform never supplies coordinates. */
+  geomProvenance?: {
+    source: "none" | "user_provided";
+    providedByUserId: string | null;
+    providedAt: string | null;
+  };
   status: string;
   data: Record<string, unknown>;
   createdAt: string;
@@ -643,6 +649,12 @@ export function createApiClient(config: ApiClientConfig) {
         }),
       createProduct: (payload: unknown) =>
         transport.request<Product>({ method: "POST", path: "v1/catalog/products", body: payload }),
+      updateProduct: (id: string, payload: Record<string, unknown>) =>
+        transport.request<Record<string, unknown>>({ method: "PATCH", path: `v1/catalog/products/${encodeURIComponent(id)}`, body: payload }),
+      createSeller: (payload: Record<string, unknown>) =>
+        transport.request<Record<string, unknown>>({ method: "POST", path: "v1/catalog/sellers", body: payload }),
+      updateSeller: (id: string, payload: Record<string, unknown>) =>
+        transport.request<Record<string, unknown>>({ method: "PATCH", path: `v1/catalog/sellers/${encodeURIComponent(id)}`, body: payload }),
     },
     resources: {
       list: (type: string, query: ListQuery = {}, options?: { signal?: AbortSignal }) =>
