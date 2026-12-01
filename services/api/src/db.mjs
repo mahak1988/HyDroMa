@@ -342,9 +342,31 @@ CREATE TABLE IF NOT EXISTS sellers (
   kind TEXT NOT NULL,
   country TEXT NOT NULL DEFAULT 'IR',
   region TEXT NOT NULL DEFAULT '',
-  verification TEXT NOT NULL DEFAULT 'pending',
+  verification TEXT NOT NULL DEFAULT 'pending'
+    CHECK (verification IN ('pending','verified','rejected')),
   summary TEXT NOT NULL DEFAULT '',
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  verified_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  verified_at TEXT,
+  verification_note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
+);
+
+-- Platform capability gate (owner directive: payment/HIC activation requires an
+-- explicit, auditable platform-owner approval). Platform-level (no org_id):
+-- capability states belong to the platform, never to a tenant. Runtime
+-- capabilities stay inactive until a decision row is approved.
+CREATE TABLE IF NOT EXISTS platform_capability_requests (
+  id TEXT PRIMARY KEY,
+  capability TEXT NOT NULL CHECK (capability IN ('payment','hic')),
+  status TEXT NOT NULL DEFAULT 'requested'
+    CHECK (status IN ('requested','approved','rejected')),
+  requested_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  requested_at TEXT NOT NULL,
+  requested_note TEXT NOT NULL DEFAULT '',
+  decided_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  decided_at TEXT,
+  decision_note TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS products (
@@ -1200,6 +1222,34 @@ export const MIGRATIONS = [
       // Backfill honesty: existing rows either have geometry written by a user
       // through the API (the only write path that ever existed) or none at all.
       "UPDATE territories SET geom_source = 'user_provided', geom_provided_at = updated_at WHERE geom IS NOT NULL",
+    ],
+  },
+  {
+    version: 15,
+    name: "seller_verification_workflow_and_platform_capability_gate",
+    statements: [
+      // Seller approval workflow (owner directive): verification is an explicit
+      // governance step by an owner/admin OTHER than the registrant (four-eyes).
+      "ALTER TABLE sellers ADD COLUMN created_by TEXT",
+      "ALTER TABLE sellers ADD COLUMN verified_by TEXT",
+      "ALTER TABLE sellers ADD COLUMN verified_at TEXT",
+      "ALTER TABLE sellers ADD COLUMN verification_note TEXT NOT NULL DEFAULT ''",
+      // Platform capability gate: platform-level approval records for payment
+      // and HIC activation. The gate only records governance decisions; no
+      // payment runtime is implemented and HIC stays INACTIVE until every
+      // stated requirement is closed.
+      `CREATE TABLE IF NOT EXISTS platform_capability_requests (
+  id TEXT PRIMARY KEY,
+  capability TEXT NOT NULL CHECK (capability IN ('payment','hic')),
+  status TEXT NOT NULL DEFAULT 'requested'
+    CHECK (status IN ('requested','approved','rejected')),
+  requested_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  requested_at TEXT NOT NULL,
+  requested_note TEXT NOT NULL DEFAULT '',
+  decided_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  decided_at TEXT,
+  decision_note TEXT NOT NULL DEFAULT ''
+)`,
     ],
   },
 ];
