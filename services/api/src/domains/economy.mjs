@@ -730,4 +730,121 @@ export function registerEconomyRoutes() {
     audit(db, { orgId: scope.orgId, actorId: ctx.user.id, action: "challenge.review.approve", entity: "challenge_participations", entityId: participation.id, detail: { challengeId: challenge.id, rewardIssued: reward?.entry ? true : false } });
     return json(res, 200, { participation: participationView(db.prepare("SELECT * FROM challenge_participations WHERE id = ?").get(participation.id)), reward });
   }, { auth: true });
+
+  /* ------------------ four-eyes EcoCoin adjustments (3.65) ------------------ */
+  //
+  // Sensitive manual corrections go through REQUEST → APPROVE/REJECT → EXECUTE.
+  // A write role requests; a DIFFERENT owner/admin decides and executes. The
+  // amount, target user, entry type and reason are frozen at request time and
+  // never mutated. Execution writes a deterministically referenced ledger entry
+  // (adjustment-exec:<id>) so replay is a no-op. This closes the gap between
+  // the published api-client contract (ecocoin.requestAdjustment / approve /
+  // reject / execute) and the server: these routes were designed and the table
+  // existed, but the endpoints had never been registered.
+  const isAdminRole = (membership) => ["owner", "admin"].includes(membership.role);
+
+  route("POST", /^\/v1\/ecocoin\/adjustment-requests$/u, async (req, res, ctx) => {
+    const scope = orgFrom(ctx, new URL(req.url, "http://localhost"));
+    if (scope.error) return fail(res, ...scope.error);
+    if (!requireWrite(scope.membership)) return fail(res, 403, "forbidden", "Your role cannot request EcoCoin adjustments.");
+    const body = await readJson(req);
+    const targetUserId = str(body.targetUserId, 80);
+    const target = db.prepare("SELECT id FROM users WHERE id = ?").get(targetUserId);
+    if (!target) return fail(res, 404, "not_found", "Target user not found.");
+    const amount = Number(body.amount);
+    if (!isPosInt(amount)) return fail(res, 422, "invalid_amount", "amount must be a positive integer of EcoCoin units.");
+    const entryType = str(body.entryType, 16);
+    if (!["credit", "debit"].includes(entryType)) return fail(res, 422, "invalid_entry_type", "entryType must be 'credit' or 'debit'.");
+    const reason = str(body.reason, 300);
+    if (reason.length < 2) return fail(res, 422, "invalid_reason", "A reason is required for an adjustment request.");
+    const id = newId("adj");
+    const at = now();
+    db.prepare(
+      "INSERT INTO eco_coin_adjustment_requests (id, org_id, requested_by, target_user_id, entry_type, amount, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'requested', ?)",
+    ).run(id, scope.orgId, ctx.user.id, targetUserId, entryType, amount, reason, at);
+    audit(db, { orgId: scope.orgId, actorId: ctx.user.id, action: "ecocoin.adjustment.request", entity: "eco_coin_adjustment_requests", entityId: id, detail: { targetUserId, entryType, amount } });
+    return json(res, 201, adjustmentRequestView(db.prepare("SELECT * FROM eco_coin_adjustment_requests WHERE id = ?").get(id)));
+  }, { auth: true });
+
+  route("GET", /^\/v1\/ecocoin\/adjustment-requests$/u, async (req, res, ctx) => {
+    const scope = orgFrom(ctx, new URL(req.url, "http://localhost"));
+    if (scope.error) return fail(res, ...scope.error);
+    const rows = db.prepare("SELECT * FROM eco_coin_adjustment_requests WHERE org_id = ? ORDER BY created_at DESC LIMIT 200").all(scope.orgId);
+    return json(res, 200, { items: rows.map(adjustmentRequestView), nextCursor: null, total: rows.length });
+  }, { auth: true });
+
+  const decideAdjustmentRequest = async (req, res, ctx, decision) => {
+    const scope = orgFrom(ctx, new URL(req.url, "http://localhost"));
+    if (scope.error) return fail(res, ...scope.error);
+    if (!isAdminRole(scope.membership)) return fail(res, 403, "forbidden", "Only owner or admin can decide adjustment requests.");
+    const row = db.prepare("SELECT * FROM eco_coin_adjustment_requests WHERE id = ? AND org_id = ?").get(ctx.params.id, scope.orgId);
+    if (!row) return fail(res, 404, "not_found", "Adjustment request not found.");
+    // Four-eyes: the requester can never decide their own request.
+    if (row.requested_by === ctx.user.id) {
+      return fail(res, 403, "self_approval", "The requester cannot approve or reject their own adjustment request.");
+    }
+    if (row.status !== "requested") {
+      return fail(res, 409, "not_decidable", `Only a requested adjustment can be ${decision}d; this one is ${row.status}.`);
+    }
+    const body = await readJson(req);
+    const note = str(body?.note, 300) || null;
+    const status = decision === "approve" ? "approved" : "rejected";
+    const at = now();
+    db.prepare("UPDATE eco_coin_adjustment_requests SET status = ?, approver_id = ?, decision_note = ?, decided_at = ? WHERE id = ?").run(
+      status, ctx.user.id, note, at, row.id,
+    );
+    audit(db, { orgId: scope.orgId, actorId: ctx.user.id, action: `ecocoin.adjustment.${decision}`, entity: "eco_coin_adjustment_requests", entityId: row.id, detail: { requesterId: row.requested_by, targetUserId: row.target_user_id, entryType: row.entry_type, amount: row.amount } });
+    return json(res, 200, adjustmentRequestView(db.prepare("SELECT * FROM eco_coin_adjustment_requests WHERE id = ?").get(row.id)));
+  };
+
+  route("POST", /^\/v1\/ecocoin\/adjustment-requests\/(?<id>[\w-]+)\/approve$/u, (req, res, ctx) => decideAdjustmentRequest(req, res, ctx, "approve"), { auth: true });
+  route("POST", /^\/v1\/ecocoin\/adjustment-requests\/(?<id>[\w-]+)\/reject$/u, (req, res, ctx) => decideAdjustmentRequest(req, res, ctx, "reject"), { auth: true });
+
+  route("POST", /^\/v1\/ecocoin\/adjustment-requests\/(?<id>[\w-]+)\/execute$/u, async (req, res, ctx) => {
+    const scope = orgFrom(ctx, new URL(req.url, "http://localhost"));
+    if (scope.error) return fail(res, ...scope.error);
+    if (!isAdminRole(scope.membership)) return fail(res, 403, "forbidden", "Only owner or admin can execute adjustment requests.");
+    const row = db.prepare("SELECT * FROM eco_coin_adjustment_requests WHERE id = ? AND org_id = ?").get(ctx.params.id, scope.orgId);
+    if (!row) return fail(res, 404, "not_found", "Adjustment request not found.");
+    if (row.status === "executed") {
+      const entry = db.prepare("SELECT * FROM eco_coin_ledger WHERE org_id = ? AND reference = ?").get(scope.orgId, `adjustment-exec:${row.id}`);
+      return json(res, 200, { request: adjustmentRequestView(row), entry: entry ? ledgerView(entry) : null, duplicate: true });
+    }
+    if (row.status !== "approved") return fail(res, 409, "not_approved", "Only an approved adjustment can be executed.");
+    const reference = `adjustment-exec:${row.id}`;
+    let entry;
+    if (row.entry_type === "credit") {
+      const { entry: ledgerEntry, duplicate } = creditEcoCoin({
+        orgId: scope.orgId,
+        userId: row.target_user_id,
+        amount: row.amount,
+        reason: row.reason,
+        source: "admin_adjustment",
+        reference,
+        actorId: ctx.user.id,
+      });
+      entry = ledgerEntry;
+      if (!duplicate) {
+        db.prepare("UPDATE eco_coin_adjustment_requests SET status = 'executed', executed_at = ?, execution_reference = ? WHERE id = ?").run(now(), reference, row.id);
+        audit(db, { orgId: scope.orgId, actorId: ctx.user.id, action: "ecocoin.adjustment.execute", entity: "eco_coin_adjustment_requests", entityId: row.id, detail: { reference, entryType: row.entry_type, amount: row.amount } });
+      }
+      const fresh = db.prepare("SELECT * FROM eco_coin_adjustment_requests WHERE id = ?").get(row.id);
+      return json(res, duplicate ? 200 : 201, { request: adjustmentRequestView(fresh), entry: ledgerView(entry), duplicate });
+    }
+    const id = newId("eco");
+    const info = db
+      .prepare(
+        `INSERT OR IGNORE INTO eco_coin_ledger
+           (id, org_id, user_id, entry_type, amount, reason, source, reference, created_at)
+         VALUES (?, ?, ?, 'debit', ?, ?, 'admin_adjustment', ?, ?)`,
+      )
+      .run(id, scope.orgId, row.target_user_id, row.amount, row.reason, reference, now());
+    entry = db.prepare("SELECT * FROM eco_coin_ledger WHERE org_id = ? AND reference = ?").get(scope.orgId, reference);
+    if (info.changes > 0) {
+      db.prepare("UPDATE eco_coin_adjustment_requests SET status = 'executed', executed_at = ?, execution_reference = ? WHERE id = ?").run(now(), reference, row.id);
+      audit(db, { orgId: scope.orgId, actorId: ctx.user.id, action: "ecocoin.adjustment.execute", entity: "eco_coin_adjustment_requests", entityId: row.id, detail: { reference, entryType: row.entry_type, amount: row.amount } });
+    }
+    const fresh = db.prepare("SELECT * FROM eco_coin_adjustment_requests WHERE id = ?").get(row.id);
+    return json(res, info.changes > 0 ? 201 : 200, { request: adjustmentRequestView(fresh), entry: ledgerView(entry), duplicate: info.changes === 0 });
+  }, { auth: true });
 }
