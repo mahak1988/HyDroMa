@@ -4,7 +4,6 @@ import type {
   Organization,
   Paginated,
   Product,
-  Seller,
   User,
 } from "@eco-nojin/domain-types";
 
@@ -52,6 +51,22 @@ export type NotificationItem = {
 export type NotificationList = { items: NotificationItem[]; unread: number };
 
 /** HIC status (GET /v1/hic/status). Controlled, inactive, non-financial. */
+export type HicActivationGateRequest = {
+  id: string;
+  requestedByUserId: string;
+  requestedAt: string;
+  requestedNote: string | null;
+  decidedByUserId: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+};
+/** Owner-approval gate surface for HIC (owner directive 2026-12-03). */
+export type HicActivationGate = {
+  gateStatus: "locked" | "requested" | "approved" | "rejected";
+  request: HicActivationGateRequest | null;
+  governanceStatus?: "OWNER_APPROVAL_RECORDED";
+  remainingActivationRequirements?: string[];
+};
 export type HicStatus = {
   id: string;
   version: string;
@@ -68,6 +83,7 @@ export type HicStatus = {
   futureActivationRequirements: string[];
   auditNote: string;
   organizationId: string;
+  activationGate?: HicActivationGate;
   readAt: string;
 };
 export type ModelSummary = {
@@ -82,6 +98,58 @@ export type ModelSummary = {
   outputs?: unknown[];
 };
 export type ModelList = { models: ModelSummary[]; source?: string };
+
+/* --------------------- platform capability gate (payment/HIC) ------------- */
+
+export type CapabilityId = "payment" | "hic";
+export type CapabilityGateStatus = "locked" | "requested" | "approved" | "rejected";
+export type PlatformActivationRequest = {
+  id: string;
+  capability: CapabilityId;
+  status: "requested" | "approved" | "rejected";
+  requestedByUserId: string;
+  requestedAt: string;
+  requestedNote: string | null;
+  decidedByUserId: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+};
+export type CapabilityGate = {
+  capability: CapabilityId;
+  gateStatus: CapabilityGateStatus;
+  runtimeStatus: string;
+  note: string;
+  request: PlatformActivationRequest | null;
+};
+export type PlatformCapabilities = {
+  ownerConfigured: boolean;
+  items: CapabilityGate[];
+  total: number;
+  readAt: string;
+};
+export type CapabilityActivationRequestInput = { note?: string };
+export type CapabilityDecisionInput = { decision: "approve" | "reject"; note?: string };
+
+/**
+ * Catalog seller record returned by the API (GET/POST/PATCH /v1/catalog/sellers).
+ * Verification is a governed workflow: sellers start 'pending' and only an
+ * owner/admin (never the registrant) can verify or reject them.
+ */
+export type ApiSeller = {
+  id: string;
+  slug: string;
+  name: string;
+  kind: string;
+  country: string;
+  region: string | null;
+  verification: "pending" | "verified" | "rejected";
+  verifiedByUserId: string | null;
+  verifiedAt: string | null;
+  verificationNote: string | null;
+  createdById: string | null;
+  summary: string | null;
+};
+export type SellerVerificationInput = { decision: "approve" | "reject"; note?: string };
 
 export type SoilProfile = {
   id: string;
@@ -636,7 +704,7 @@ export function createApiClient(config: ApiClientConfig) {
       categories: (options?: { signal?: AbortSignal }) =>
         transport.request<unknown>({ path: "v1/catalog/categories", signal: options?.signal }),
       sellers: (organizationId?: string, options?: { signal?: AbortSignal }) =>
-        transport.request<Paginated<Seller>>({
+        transport.request<Paginated<ApiSeller>>({
           path: "v1/catalog/sellers",
           query: organizationId ? { organizationId } as Record<string, string> : undefined,
           signal: options?.signal,
@@ -655,6 +723,9 @@ export function createApiClient(config: ApiClientConfig) {
         transport.request<Record<string, unknown>>({ method: "POST", path: "v1/catalog/sellers", body: payload }),
       updateSeller: (id: string, payload: Record<string, unknown>) =>
         transport.request<Record<string, unknown>>({ method: "PATCH", path: `v1/catalog/sellers/${encodeURIComponent(id)}`, body: payload }),
+      /** Seller verification decision (owner/admin, four-eyes vs the registrant). */
+      verifySeller: (id: string, payload: SellerVerificationInput) =>
+        transport.request<ApiSeller>({ method: "POST", path: `v1/catalog/sellers/${encodeURIComponent(id)}/verification`, body: payload }),
     },
     resources: {
       list: (type: string, query: ListQuery = {}, options?: { signal?: AbortSignal }) =>
@@ -679,6 +750,22 @@ export function createApiClient(config: ApiClientConfig) {
     hic: {
       status: (options?: { signal?: AbortSignal }) =>
         transport.request<HicStatus>({ path: "v1/hic/status", signal: options?.signal }),
+    },
+    platform: {
+      capabilities: (options?: { signal?: AbortSignal }) =>
+        transport.request<PlatformCapabilities>({ path: "v1/platform/capabilities", signal: options?.signal }),
+      requestActivation: (capability: CapabilityId, payload: CapabilityActivationRequestInput = {}) =>
+        transport.request<PlatformCapabilities>({
+          method: "POST",
+          path: `v1/platform/capabilities/${encodeURIComponent(capability)}/activation-requests`,
+          body: payload,
+        }),
+      decideRequest: (id: string, payload: CapabilityDecisionInput) =>
+        transport.request<PlatformCapabilities>({
+          method: "POST",
+          path: `v1/platform/capabilities/requests/${encodeURIComponent(id)}/decision`,
+          body: payload,
+        }),
     },
     models: {
       list: (options?: { signal?: AbortSignal }) =>

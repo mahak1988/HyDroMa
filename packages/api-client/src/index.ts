@@ -3,7 +3,7 @@ export { ApiError, statusToCode, type ErrorCode, type ErrorEnvelope } from "./er
 export { toQuery, type ListQuery } from "./pagination";
 export { createTransport, type HttpMethod, type RequestOptions, type Transport, type TransportConfig } from "./transport";
 export type { Invitation, Membership, Organization, Paginated, TenantContext, User } from "@eco-nojin/domain-types";
-export type { HicStatus } from "./client";
+export type { HicStatus, HicActivationGate, HicActivationGateRequest, CapabilityId, CapabilityGateStatus, CapabilityGate, PlatformActivationRequest, PlatformCapabilities, CapabilityActivationRequestInput, CapabilityDecisionInput, ApiSeller, SellerVerificationInput } from "./client";
 export type {
   InvitationCreateInput,
   MembershipRoleInput,
