@@ -6,6 +6,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-12-01 — CI verify-gates application attempt (prepared on main over `5deaba5`)
+
+### Attempted but blocked (recorded honestly — fourth confirmation)
+
+- **Applying `docs/workflows/verify.yml.proposed` into
+  `.github/workflows/verify.yml` was attempted again this wave** (owner
+  directive 2026-12-01: "run `pnpm run verify` in CI to see the gates' result
+  on main pushes") and is still refused: `403 Resource not accessible by
+  integration` on the workflow-file write. The integration gateway
+  additionally attributes the refusal to the GitHub App's scope/permissions —
+  the repository may not be inside the App's authorized repository set, or the
+  App lacks the `workflows` permission. This is the fourth confirmation of the
+  same limitation (2026-11-28 standardization wave, 2026-11-29 witness wave,
+  2026-11-29 proposal sync, 2026-12-01 now). No alternative workflow write was
+  attempted — CI behaviour on `main` is unchanged by this wave.
+- **What the proposal unlocks once applied** (owner action, one step — copy
+  `docs/workflows/verify.yml.proposed` over `.github/workflows/verify.yml` and
+  commit): the `verify` job then runs the full `pnpm run verify` chain on
+  every push to `main` and every PR — typecheck → lint → boundaries →
+  **check:arch** → **test:arch** → tokens → apps manifest → unit → API →
+  build → **bundle budget** (bold gates have never run in CI so far; the
+  bundle-budget step is the one addition this wave prepared on top of the
+  2026-11-29 sync) — the Install step drops the pnpm-12-removed
+  `--no-audit --no-fund` flags that have kept the job red since the
+  2026-11-28 root-cause analysis, and the `ai-workforce-python` governance
+  job (99-test stdlib-only suite) ships in the same workflow. Fix for the
+  write refusal: GitHub → Settings → Applications → include
+  `mahak1988/HyDroMa` in the GitHub App's authorized repositories
+  (organization repositories additionally need the org admin's approval), or
+  grant the App the `workflows` permission; after either, the proposal applies
+  (or this wave can be re-run) and the chain executes end-to-end in CI.
+
+### Evidence (observed 2026-12-01, main `5deaba5`)
+
+- Check runs on the latest main push (`5deaba5`, run
+  https://github.com/mahak1988/HyDroMa/actions/runs/46701207368): `verify` —
+  **failure** (failed in 14 s at the Install step, consistent with the
+  2026-11-28 pnpm-12 root-cause analysis: `--no-audit --no-fund` are removed
+  flags in pnpm 12 → `unexpected argument`); `hydroma-python` — **success**
+  (36 s). These are exactly the gate results the directive asked to observe on
+  main pushes, and they stay red at Install until the proposal is applied.
+- This CHANGELOG commit itself pushes to `main`, so CI will show the same
+  result on it: `verify` red at Install, `hydroma-python` green — the
+  expected visible state until the owner applies the one-step proposal.
+
 ## [Unreleased] — 2026-12-03 — user-provided coordinates, marketplace store completion and full-stack integration wave (prepared on main over `79675ec`)
 
 ### Added
