@@ -45,7 +45,13 @@ Dates are UTC.
 - **Mission record** `20-reports/2026-12-02-nojin-shield-mission-ns-m-001-report.md` in
   the §۵۰ standard format: NS-M-001 COMPLETED, result **PASS_WITH_LIMITATIONS**
   (independent reviewer §۴۹ pending; S0 first-pass depth bounds recorded honestly).
-- Execution tracks for S0–S17 registered as a GitHub issue (states + witnesses).
+- Execution tracks for S0–S17 recorded on the program status board
+  (`security/nojin-shield/README.md`). **GitHub-issue registration attempted three
+  times and refused by the integration tooling** — the issue-creation call fails
+  validation with `missing required parameter: title` (a parameter the gateway does
+  not expose; three identical failures, 2026-12-02). Recorded honestly per AGENTS.md,
+  not silently skipped; the status board is the authoritative register until the
+  owner creates the issue manually.
 
 ### Recorded honestly
 
@@ -63,9 +69,13 @@ Dates are UTC.
 - Read witnesses: `server.mjs` (sha 84641470), `auth.mjs` (sha 6add3fba), root
   `package.json` (sha 2fc21d62), 44-file `services/api/tests/` inventory, prior CI runs
   46701207368 / 46706340715 / 46720803339.
-- The adoption commit `14848751` and this CHANGELOG commit both push to `main` and
-  therefore run the legacy CI workflow — expected state per F-01: `verify` red at
-  Install, `hydroma-python` green; observation recorded in the mission report.
+- Final CI observations (check-runs API, 2026-12-02): `14848751` (adoption) →
+  `verify` **failure** at the Install step (23 s), `hydroma-python` **success** (19 s);
+  `a94c036c` (this wave) → `verify` **failure** at the Install step (14 s),
+  `hydroma-python` **success** (19 s); `723d3666` (run 46720803339) → remained
+  `queued`/`in_progress` at the final check, never concluded while observed (runner
+  queue). The expected shape per F-01 holds on every push; recorded in the mission
+  report.
 
 ## [Unreleased] — 2026-12-02 — CI-gates wave re-run (self-executed; prepared on main over `aae5cbb4`)
 
