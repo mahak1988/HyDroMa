@@ -6,6 +6,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-12-02 — NOJIN SHIELD adoption wave: the cybersecurity program is executed S0–S2 (Mission NS-M-001; prepared on main over `14848751`)
+
+### Added
+
+- **The owner's NOJIN SHIELD program v1.0 (Eco Nojin Cybersecurity, AI Security & Cyber
+  Resilience Program) is adopted into the repository** under `security/nojin-shield/`
+  (the §۴۸ layout): `README.md` index with the phase status board and mission register,
+  `PROGRAM.md` structured rendition of the program (all normative identifiers NS-OBJ-*,
+  NS-P*, GOV-*, T01–T08, IR-01–12, S0–S17, AC-01–25, A0–A4, D0–D3, SEV-*, L01–L13
+  reproduced verbatim), `00-governance/GOV-01-security-charter.md` (mission, principles,
+  governance structure, mission standard §۵۰, maturity model §۴۳, agent roles §۴۹) and
+  `00-governance/GOV-02-security-policy.md` (access control, data classification D0–D3,
+  authentication/session policy, AI-agent security incl. developer-agent rules,
+  incident response IR-01–12, backup/recovery, testing, vulnerability SLA, secure
+  development/change management).
+- **S0 — Security Discovery executed (read-only, first pass)**:
+  `01-discovery/S0-security-discovery-baseline.md` — security baseline; asset registry
+  AS-01…AS-16 with per-asset security status; attack surface map (including the verified
+  public unauthenticated routes `/health`, `/v1/models`, `/v1/stac/*`, `/v1/science/gdd`,
+  `/v1/science/et0` and the 127.0.0.1 default bind); existing-controls table with file
+  witnesses (scrypt+salt password hashing, hashed opaque sessions, HttpOnly/SameSite/
+  Secure cookies, fail-closed per-route auth, RBAC + tenant isolation, per-IP rate
+  limiting, CSRF origin rejection, CORS allowlist, payload caps, run-integrity SHA-256
+  fingerprints, engine boundary hardening, platform-owner capability gate, audit trail,
+  credential hygiene) mapped to the 44-file API test inventory; findings F-01…F-10
+  (all evidence-backed: CI verify red at Install since 2026-11-28 — HIGH; no
+  SAST/SCA/secret-scanning/SBOM — HIGH; direct main pushes without branch protection —
+  HIGH; no MFA; public compute endpoints; undocumented infrastructure; SQLite without
+  at-rest encryption/backup; in-process rate limiter; missing security headers; public
+  governance corpus); initial risk register R-01…R-08; gap analysis vs L01–L13;
+  unknowns U-01…U-07 registered explicitly (never assumed safe).
+- **S1 — Threat Model executed**: `03-threat-models/S1-threat-model.md` — six observed
+  trust boundaries, the eight adversary groups T01–T08 mapped to real attack paths,
+  scenarios A–H analysed against the actual controls, and a priority ranking P1–P7
+  that drives the next waves (P1 restore CI visibility → P2 DevSecOps gates → P3 branch
+  protection → P4 privileged-account hardening → …).
+- **Mission record** `20-reports/2026-12-02-nojin-shield-mission-ns-m-001-report.md` in
+  the §۵۰ standard format: NS-M-001 COMPLETED, result **PASS_WITH_LIMITATIONS**
+  (independent reviewer §۴۹ pending; S0 first-pass depth bounds recorded honestly).
+- Execution tracks for S0–S17 registered as a GitHub issue (states + witnesses).
+
+### Recorded honestly
+
+- **S0 prohibitions respected:** zero product-code changes — the wave touches only
+  `security/` (new) and `CHANGELOG.md`; no tool installs, no infrastructure changes,
+  no dashboard, no release. The S0 deliverables themselves are the documentation.
+- The workflow-file write limitation stands (fifth confirmation recorded 2026-12-02);
+  `docs/workflows/verify.yml.proposed` remains the one-step owner action (finding
+  F-01 / risk R-01 in the new register).
+- No security capability is claimed TESTED-beyond-existing-suites, VERIFIED, VALIDATED
+  or PRODUCTION_APPROVED by this wave; the maturity ladder (§۴۳) is applied verbatim.
+
+### Evidence (2026-12-02)
+
+- Read witnesses: `server.mjs` (sha 84641470), `auth.mjs` (sha 6add3fba), root
+  `package.json` (sha 2fc21d62), 44-file `services/api/tests/` inventory, prior CI runs
+  46701207368 / 46706340715 / 46720803339.
+- The adoption commit `14848751` and this CHANGELOG commit both push to `main` and
+  therefore run the legacy CI workflow — expected state per F-01: `verify` red at
+  Install, `hydroma-python` green; observation recorded in the mission report.
+
 ## [Unreleased] — 2026-12-02 — CI-gates wave re-run (self-executed; prepared on main over `aae5cbb4`)
 
 ### Attempted but blocked (recorded honestly — fifth confirmation)
