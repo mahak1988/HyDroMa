@@ -5,12 +5,17 @@ Eco Nojin is a multi-country, multi-organization platform combining a business e
 (**HyDroMA**) for water, land, climate, agriculture and MRV work, plus a governed AI
 workforce. This repository is the unified-platform monorepo (pnpm workspace).
 
-**Current stage (2026-11-28):** the unified platform SPA and the real API backend are
+**Current stage (2026-12-03):** the unified platform SPA and the real API backend are
 implemented and gated by CI; the HyDroMA scientific engine is implemented in Python with a
-large offline regression suite; a standalone EDI service and a scientific benchmark harness
-(`lab/`) exist. **Marketplace/tourism still run on demo data, no payment exists anywhere,
-HIC is INACTIVE, and every scientific model is `NOT_VALIDATED`.** Capability claims follow
-the four-state model in [`docs/blueprint/README.md`](docs/blueprint/README.md).
+large offline regression suite; a standalone EDI service with a real source adapter and a
+scientific benchmark harness (`lab/`) exist. The real owner tenant (کشت و صنعت دشت امید
+نارون, `DON-ESTATE`) and one clearly-labelled sample restoration project are seeded. The
+marketplace store backend is complete (user-registered sellers, persisted products/stock,
+ four-eyes EcoCoin accounting) and the seller workspace is fully API-connected; **the public
+catalog stays content-backed (hybrid), no payment exists anywhere, HIC is INACTIVE, and
+every scientific model is `NOT_VALIDATED`.** Coordinates are always user-provided: the
+platform owner (Naroon) operates the platform only and never supplies geometry. Capability
+claims follow the four-state model in [`docs/blueprint/README.md`](docs/blueprint/README.md).
 
 ---
 
@@ -18,8 +23,8 @@ the four-state model in [`docs/blueprint/README.md`](docs/blueprint/README.md).
 
 | Area | State | Notes |
 |---|---|---|
-| `apps/platform` — unified platform SPA (ADR-0010) | **Implemented** | public core at `/`, workspace at `/platform`; lazy sections: agriculture, communities, territory, projects, rewards/challenges, market, tourism, science, landscape/admin, landscape/field; API-backed pages; PWA basics (manifest, service worker); a11y + bundle-budget gates |
-| `services/api` — real backend | **Implemented** | session auth (scrypt + one-time invite tokens), RBAC (5 roles), audit log, organization-scoped multi-tenancy, `/v1/resources`, `/v1/runs`, engine gateway + engine execution, science, STAC, transparency, `GET /v1/hic/status` (INACTIVE); persistence on `node:sqlite`; large test suite incl. tenant-isolation, rate-limit, security, cookie, cors, runs integrity |
+| `apps/platform` — unified platform SPA (ADR-0010) | **Implemented** | public core at `/`, workspace at `/platform`; lazy sections: agriculture, communities, territory, projects, rewards/challenges, market, tourism, science, landscape/admin, landscape/field; API-backed pages (market seller workspace fully API-connected: user-registered sellers + persisted stock); PWA basics (manifest, service worker); a11y + bundle-budget gates |
+| `services/api` — real backend | **Implemented** | session auth (scrypt + one-time invite tokens), RBAC (5 roles), audit log, organization-scoped multi-tenancy, `/v1/resources`, `/v1/runs`, engine gateway + engine execution, science, STAC, transparency, `GET /v1/hic/status` (INACTIVE); marketplace store backend complete (user-registered sellers, persisted products/stock, filters), four-eyes EcoCoin adjustments, territory geometry provenance (coordinates are always user-provided); persistence on `node:sqlite`; large test suite incl. tenant-isolation, rate-limit, security, cookie, cors, runs integrity |
 | `engines/hydroma` — scientific engine (Python) | **Implemented (NOT_VALIDATED)** | offline core with zero dependencies; FAO-56 + Hargreaves ET0, water balance, soil water, crop water chain, irrigation, GDD/crop growth, drought (3 variants), watershed, groundwater, soil physics, carbon, SDG indicators, … ; optional `connect` package (ADR-0011) for CHIRPS/ERA5/Sentinel-2 acquisition with SSRF-safe fetching and SHA-256 verified cache |
 | `services/edi` — Environmental Data Infrastructure | **Implemented (early)** | canonical data contracts v1 (JSON schema), provenance, quality validation, SQLite/Parquet storage with atomic writes and recovery, security policy; **first REAL source adapter (2026-12-02): Open-Meteo ERA5 archive → canonical v1, four-gate opt-in, offline-tested** |
 | `lab/` — scientific benchmark harness | **Evidence-gathering** | real-data pipeline (acquire/normalize/provenance/quality/consistency/benchmark, SPI/SPEI) with benchmark results and an independent review package; validation ladder promotion is owner-gated |
@@ -52,8 +57,11 @@ Key rules (full list in [`AGENTS.md`](AGENTS.md)):
    science through a package contract (`packages/scientific`), never through `engines/`.
 3. Every scientific result carries units, model version, data source, provenance and uncertainty.
 4. Multi-tenant by default: every row is organization-scoped, every query filters by it.
-5. fa/ar/en and real RTL from the first screen; strings live in `packages/i18n` (15 locales).
-6. Upstream code is evidence until reviewed; nothing is merged or rebranded without an owner decision.
+5. Coordinates are user-provided: the platform owner (Naroon) only operates the platform and
+   never registers territories/geometry; every real coordinate comes from a user and carries
+   provenance (`geom_source`, provider, time) in the Territory Registry.
+6. fa/ar/en and real RTL from the first screen; strings live in `packages/i18n` (15 locales).
+7. Upstream code is evidence until reviewed; nothing is merged or rebranded without an owner decision.
 
 ## Run it
 
@@ -93,4 +101,7 @@ gate list and the local-vs-CI distinction.
 ## Branches & licensing
 
 - `main` — integrated branch (CI-gated); `develop` — kept in sync via PR.
-- License: [MIT](LICENSE) · Project status `0.x` while capabilities are unverified.
+- License: [MIT](LICENSE) — © the Eco Nojin / HyDroMA platform owner (Naroon, شرکت نارون)
+  and contributors; the platform is operated by Naroon while tenant data always belongs to
+  the users and organizations that provided it.
+- Project status `0.x` while capabilities are unverified.

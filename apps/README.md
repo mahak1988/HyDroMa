@@ -18,7 +18,7 @@ SPA. `apps/brand` is a static design showcase at `/brand/`.
 | public core | `/` | static + real `/login` | marketing content, contact, auth |
 | workspace | `/platform/*` | page registry | landscape/projects/mrv/knowledge pages |
 | tourism | `/tourism/*` | lazy | real session gate; booking backend pending |
-| market | `/market/*` | lazy | sellers from API; catalog content-backed (hybrid) |
+| market | `/market/*` | lazy | hybrid: public catalog content-backed; seller side fully API-backed — user-registered sellers (`POST /v1/catalog/sellers`), persisted products/stock (`PATCH /v1/catalog/products/:id`), live seller dashboard |
 | landscape | `/landscape/*` | lazy | shared page registry |
 | field | `/landscape/field/*` | lazy (nested) | offline queue; real `/v1/resources/surveys` sync |
 | admin | `/landscape/admin/*` | lazy (nested) | identity, users, notifications, profile, security |
@@ -58,4 +58,7 @@ same-origin everywhere.
 4. `status: "live"` requires e2e + a11y specs and a real data source.
 5. A blocked capability is labeled unavailable in the UI, never substituted
    with fake data (`docs/BLOCKED-CAPABILITIES.md`).
-6. Commits only on explicit owner request; one work package per commit.
+6. Sellers, products and every real coordinate are USER data: users register
+   them through the API/UI (the platform owner — Naroon — operates the platform
+   only and never supplies tenant data or coordinates).
+7. Commits only on explicit owner request; one work package per commit.
