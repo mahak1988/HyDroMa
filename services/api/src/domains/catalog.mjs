@@ -55,7 +55,17 @@ export function registerCatalogRoutes() {
   route("GET", /^\/v1\/catalog\/products$/u, async (req, res, ctx, url) => {
     const scope = orgFrom(ctx, url);
     if (scope.error) return fail(res, ...scope.error);
-    const rows = db.prepare("SELECT * FROM products WHERE org_id = ? ORDER BY created_at DESC").all(scope.orgId);
+    // Optional filters so the marketplace catalog/dashboard can be served by
+    // the API directly: by seller, by category and by free-text name search.
+    const where = ["org_id = ?"];
+    const params = [scope.orgId];
+    const sellerId = str(url.searchParams.get("sellerId") ?? "", 80);
+    if (sellerId) { where.push("seller_id = ?"); params.push(sellerId); }
+    const categoryId = str(url.searchParams.get("categoryId") ?? "", 80);
+    if (categoryId) { where.push("category_id = ?"); params.push(categoryId); }
+    const q = str(url.searchParams.get("q") ?? "", 80);
+    if (q) { where.push("name LIKE ?"); params.push(`%${q}%`); }
+    const rows = db.prepare(`SELECT * FROM products WHERE ${where.join(" AND ")} ORDER BY created_at DESC`).all(...params);
     return json(res, 200, {
       items: rows.map((row) => ({
         id: row.id,
@@ -84,14 +94,23 @@ export function registerCatalogRoutes() {
     if (name.length < 2) return fail(res, 422, "invalid_name", "A product name is required.");
     if (!Number.isSafeInteger(priceMinor) || priceMinor < 0) return fail(res, 422, "invalid_price", "priceMinor must be an integer.");
 
+    const sellerId = str(body.sellerId) || null;
+    if (sellerId && !db.prepare("SELECT id FROM sellers WHERE id = ? AND org_id = ?").get(sellerId, orgId)) {
+      return fail(res, 404, "not_found", "Seller not found in this organization.");
+    }
+    const categoryId = str(body.categoryId) || null;
+    if (categoryId && !db.prepare("SELECT id FROM categories WHERE id = ?").get(categoryId)) {
+      return fail(res, 404, "not_found", "Category not found.");
+    }
+
     const id = newId("prd");
     db.prepare(
       "INSERT INTO products (id, org_id, seller_id, category_id, slug, name, price_minor, currency, unit, stock, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ).run(
       id,
       orgId,
-      str(body.sellerId) || null,
-      str(body.categoryId) || null,
+      sellerId,
+      categoryId,
       slugify(name),
       name,
       priceMinor,
@@ -102,5 +121,150 @@ export function registerCatalogRoutes() {
     );
     audit(db, { orgId, actorId: ctx.user.id, action: "product.create", entity: "product", entityId: id });
     return json(res, 201, { id, name, price: { amountMinor: priceMinor, currency: str(body.currency) || "IRR" } });
+  }, { auth: true });
+
+  route("PATCH", /^\/v1\/catalog\/products\/(?<id>[\w-]+)$/u, async (req, res, ctx) => {
+    const scope = orgFrom(ctx, new URL(req.url, "http://localhost"));
+    if (scope.error) return fail(res, ...scope.error);
+    if (!requireWrite(scope.membership)) return fail(res, 403, "forbidden", "Your role cannot update products.");
+    const row = db.prepare("SELECT * FROM products WHERE id = ? AND org_id = ?").get(ctx.params.id, scope.orgId);
+    if (!row) return fail(res, 404, "not_found", "Product not found.");
+    const body = await readJson(req);
+    const patch = {};
+    if (body.name !== undefined) {
+      const name = str(body.name, 160);
+      if (name.length < 2) return fail(res, 422, "invalid_name", "A product name is required.");
+      patch.name = name;
+    }
+    if (body.priceMinor !== undefined) {
+      const priceMinor = Number(body.priceMinor);
+      if (!Number.isSafeInteger(priceMinor) || priceMinor < 0) return fail(res, 422, "invalid_price", "priceMinor must be an integer.");
+      patch.priceMinor = priceMinor;
+    }
+    if (body.currency !== undefined) patch.currency = str(body.currency, 8) || row.currency;
+    if (body.unit !== undefined) patch.unit = str(body.unit, 24) || row.unit;
+    if (body.stock !== undefined) {
+      const stock = Number(body.stock);
+      if (!Number.isSafeInteger(stock) || stock < 0) return fail(res, 422, "invalid_stock", "stock must be a non-negative integer.");
+      patch.stock = stock;
+    }
+    if (body.sellerId !== undefined) {
+      const sellerId = str(body.sellerId, 80) || null;
+      if (sellerId && !db.prepare("SELECT id FROM sellers WHERE id = ? AND org_id = ?").get(sellerId, scope.orgId)) {
+        return fail(res, 404, "not_found", "Seller not found in this organization.");
+      }
+      patch.sellerId = sellerId;
+    }
+    if (body.categoryId !== undefined) {
+      const categoryId = str(body.categoryId, 80) || null;
+      if (categoryId && !db.prepare("SELECT id FROM categories WHERE id = ?").get(categoryId)) {
+        return fail(res, 404, "not_found", "Category not found.");
+      }
+      patch.categoryId = categoryId;
+    }
+    const currency = patch.currency ?? row.currency;
+    db.prepare("UPDATE products SET name = ?, price_minor = ?, currency = ?, unit = ?, stock = ?, seller_id = ?, category_id = ? WHERE id = ?").run(
+      patch.name ?? row.name,
+      patch.priceMinor ?? row.price_minor,
+      currency,
+      patch.unit ?? row.unit,
+      patch.stock ?? row.stock,
+      patch.sellerId !== undefined ? patch.sellerId : row.seller_id,
+      patch.categoryId !== undefined ? patch.categoryId : row.category_id,
+      row.id,
+    );
+    audit(db, { orgId: scope.orgId, actorId: ctx.user.id, action: "product.update", entity: "product", entityId: row.id, detail: { stock: patch.stock ?? row.stock } });
+    const fresh = db.prepare("SELECT * FROM products WHERE id = ?").get(row.id);
+    return json(res, 200, {
+      id: fresh.id,
+      slug: fresh.slug,
+      sellerId: fresh.seller_id,
+      categoryId: fresh.category_id,
+      name: fresh.name,
+      price: { amountMinor: fresh.price_minor, currency: fresh.currency },
+      unit: fresh.unit,
+      stock: fresh.stock,
+    });
+  }, { auth: true });
+
+  /* ------------------------- seller registration -------------------------- */
+  //
+  // Sellers are USER-registered records (owner directive 2026-12-03: the
+  // platform owner operates the platform only — store data comes from users).
+  // A new seller is always verification 'pending': verification is never
+  // self-claimed and stays an explicit governance step.
+  const SELLER_KINDS = new Set([
+    "rural-producer", "nomadic-community", "cooperative", "farm", "workshop",
+    "service", "local-business", "equipment-supplier", "service-provider",
+    "tourism-operator", "other",
+  ]);
+
+  const sellerView = (row) => ({
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    kind: row.kind,
+    country: row.country,
+    region: row.region,
+    verification: row.verification,
+    summary: row.summary,
+  });
+
+  route("POST", /^\/v1\/catalog\/sellers$/u, async (req, res, ctx) => {
+    const body = await readJson(req);
+    const orgId = str(body.organizationId) || membershipsOf(ctx.user.id)[0]?.org_id;
+    const membership = orgId ? membershipOf(ctx.user.id, orgId) : null;
+    if (!membership) return fail(res, 404, "not_found", "Organization not found.");
+    if (!requireWrite(membership)) return fail(res, 403, "forbidden", "Your role cannot register a seller.");
+
+    const name = str(body.name, 160);
+    if (name.length < 2) return fail(res, 422, "invalid_name", "A seller name is required.");
+    const kind = str(body.kind, 40) || "other";
+    if (!SELLER_KINDS.has(kind)) {
+      return fail(res, 422, "invalid_kind", "Unknown seller kind (rural-producer, nomadic-community, cooperative, farm, workshop, service, local-business, equipment-supplier, service-provider, tourism-operator or other).");
+    }
+    const baseSlug = slugify(name) || newId("sel");
+    let slug = baseSlug;
+    for (let attempt = 1; db.prepare("SELECT id FROM sellers WHERE slug = ?").get(slug); attempt += 1) {
+      if (attempt > 20) return fail(res, 409, "slug_taken", "Could not derive a unique slug from this name.");
+      slug = `${baseSlug}-${attempt}`;
+    }
+    const id = newId("sel");
+    db.prepare(
+      "INSERT INTO sellers (id, org_id, slug, name, kind, country, region, verification, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+    ).run(id, orgId, slug, name, kind, str(body.country, 8) || "IR", str(body.region, 120) || "", str(body.summary, 600) || "", now());
+    audit(db, { orgId, actorId: ctx.user.id, action: "seller.create", entity: "seller", entityId: id, detail: { slug, kind, verification: "pending" } });
+    return json(res, 201, sellerView(db.prepare("SELECT * FROM sellers WHERE id = ?").get(id)));
+  }, { auth: true });
+
+  route("PATCH", /^\/v1\/catalog\/sellers\/(?<id>[\w-]+)$/u, async (req, res, ctx) => {
+    const scope = orgFrom(ctx, new URL(req.url, "http://localhost"));
+    if (scope.error) return fail(res, ...scope.error);
+    if (!requireWrite(scope.membership)) return fail(res, 403, "forbidden", "Your role cannot update sellers.");
+    const row = db.prepare("SELECT * FROM sellers WHERE id = ? AND org_id = ?").get(ctx.params.id, scope.orgId);
+    if (!row) return fail(res, 404, "not_found", "Seller not found.");
+    const body = await readJson(req);
+    const patch = {};
+    if (body.name !== undefined) {
+      const name = str(body.name, 160);
+      if (name.length < 2) return fail(res, 422, "invalid_name", "A seller name is required.");
+      patch.name = name;
+    }
+    if (body.kind !== undefined) {
+      const kind = str(body.kind, 40) || row.kind;
+      if (!SELLER_KINDS.has(kind)) return fail(res, 422, "invalid_kind", "Unknown seller kind.");
+      patch.kind = kind;
+    }
+    if (body.region !== undefined) patch.region = str(body.region, 120);
+    if (body.summary !== undefined) patch.summary = str(body.summary, 600);
+    db.prepare("UPDATE sellers SET name = ?, kind = ?, region = ?, summary = ? WHERE id = ?").run(
+      patch.name ?? row.name,
+      patch.kind ?? row.kind,
+      patch.region !== undefined ? patch.region : row.region,
+      patch.summary !== undefined ? patch.summary : row.summary,
+      row.id,
+    );
+    audit(db, { orgId: scope.orgId, actorId: ctx.user.id, action: "seller.update", entity: "seller", entityId: row.id });
+    return json(res, 200, sellerView(db.prepare("SELECT * FROM sellers WHERE id = ?").get(row.id)));
   }, { auth: true });
 }
