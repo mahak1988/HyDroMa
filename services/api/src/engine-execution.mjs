@@ -15,6 +15,16 @@ const ENGINE_DIR = resolve(process.cwd(), "engines/hydroma");
 const PYTHON = process.env.NOJIN_HYDROMA_PYTHON || resolve(ENGINE_DIR, ".venv/Scripts/python.exe");
 const DEFAULT_TIMEOUT_MS = Number(process.env.NOJIN_HYDROMA_EXEC_TIMEOUT_MS ?? 30000);
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+// S12 gap G4 hardening (NS-M-005): worker stderr is diagnostic-only and must
+// never become an unbounded volume surface. It gets its own small cap
+// (env-tunable, minimum 1 KB), independent of the 8 MB stdout payload cap.
+// On the failure paths where stdout cannot be parsed, a bounded TAIL of the
+// stderr is surfaced with the outcome so operators can diagnose a crash
+// without ever persisting or returning an unbounded stream.
+const DEFAULT_STDERR_CAP_BYTES = 64 * 1024;
+const STDERR_TAIL_CHARS = 2048;
+export const stderrCapBytes = () =>
+  Math.max(1024, Number(process.env.NOJIN_HYDROMA_STDERR_CAP_BYTES ?? DEFAULT_STDERR_CAP_BYTES));
 
 // ---- bounded in-process concurrency (SEC-04) --------------------------------
 let activeExecutions = 0;
@@ -75,21 +85,28 @@ async function runProcess({ modelId, modelVersion, input, runId, timeoutMs, pyth
     return { ok: false, code: "engine_unavailable", message: "engine execution failed" };
   }
 
+  const errCap = stderrCapBytes();
   let stdout = "";
   let stderr = "";
   let outLen = 0;
   let errLen = 0;
   let truncated = false;
+  let errTruncated = false;
   let timedOut = false;
   let spawnError = null;
 
   const capture = (chunk, isOut) => {
-    const len = isOut ? outLen : errLen;
-    if (len < maxOutputBytes) {
-      const text = chunk.toString("utf8");
-      if (isOut) { stdout += text; outLen += chunk.length; } else { stderr += text; errLen += chunk.length; }
+    const text = chunk.toString("utf8");
+    if (isOut) {
+      if (outLen < maxOutputBytes) { stdout += text; outLen += chunk.length; } else { truncated = true; }
     } else {
-      truncated = true;
+      if (errLen < errCap) {
+        stderr += text;
+        errLen += chunk.length;
+        if (errLen > errCap) { stderr = stderr.slice(0, errCap); errTruncated = true; }
+      } else {
+        errTruncated = true;
+      }
     }
   };
   child.stdout.on("data", (c) => capture(c, true));
@@ -115,16 +132,32 @@ async function runProcess({ modelId, modelVersion, input, runId, timeoutMs, pyth
   if (timedOut) return { ok: false, code: "timeout", message: "engine execution timed out" };
   if (truncated) return { ok: false, code: "engine_error", message: "engine output exceeded the allowed size" };
   if (outcome.code !== 0) {
+    let parsed = null;
     try {
-      const parsed = JSON.parse(stdout || "{}");
-      return { ok: false, code: parsed.error?.code ?? "engine_error", message: parsed.error?.message ?? "engine error", details: parsed.error?.details };
+      parsed = JSON.parse(stdout || "{}");
     } catch {
-      return { ok: false, code: "engine_error", message: "engine returned invalid output" };
+      parsed = null;
     }
+    if (parsed?.error) {
+      return { ok: false, code: parsed.error.code ?? "engine_error", message: parsed.error.message ?? "engine error", details: parsed.error.details };
+    }
+    // Non-zero exit without a structured error payload: stdout carries nothing
+    // usable (crash, hang killed by the cap, empty stream). The bounded stderr
+    // tail is the only diagnostic (S12 G4) — it is capped and marked truncated.
+    return { ok: false, code: "engine_error", message: "engine exited with an error", ...stderrWitness(stderr, errLen, errTruncated, errCap) };
   }
   try {
     return JSON.parse(stdout);
   } catch {
-    return { ok: false, code: "invalid_output", message: "engine output was not JSON" };
+    return { ok: false, code: "invalid_output", message: "engine output was not JSON", ...stderrWitness(stderr, errLen, errTruncated, errCap) };
   }
+}
+
+/** Bounded stderr tail surfaced only when stdout is unusable (S12 G4). */
+function stderrWitness(stderr, errLen, errTruncated, errCap) {
+  if (!stderr) return {};
+  return {
+    stderrTail: stderr.slice(-STDERR_TAIL_CHARS),
+    stderrTruncated: errTruncated || errLen > errCap,
+  };
 }
