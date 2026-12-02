@@ -19,6 +19,7 @@ security/nojin-shield/
 ├── 02-architecture/           (S3 outputs — GOV-03 security architecture)
 ├── 03-threat-models/          (S1 outputs — threat model)
 ├── 08-api-security/           (S8 outputs — generated API inventory)
+├── 12-hydroma-security/       (S12 outputs — engine security test plan, AC-13)
 ├── 13-agent-security/         (S13 outputs — agent identity records, kill switch)
 ├── 16-devsecops/              (S16 outputs — local gates, branch-protection runbook)
 └── 20-reports/                (mission reports per program §۵۰)
@@ -30,6 +31,7 @@ security/nojin-shield/
 |---|---|---|---|---|---|
 | NS-M-001 | S0 + S1 + S2 | Program adoption, read-only discovery, threat model, governance package | COMPLETED (review pending) | PASS_WITH_LIMITATIONS | [2026-12-02-nojin-shield-mission-ns-m-001-report.md](20-reports/2026-12-02-nojin-shield-mission-ns-m-001-report.md) |
 | NS-M-002 | S3 + S5 + S8 + S13 + S16 (slices) | Priority waves P2/P4/P5 implemented+tested; S3 architecture (GOV-03, ADR-0015); P3 branch-protection runbook; P7 agent registry AIR-001 | COMPLETED (review pending) | PASS_WITH_LIMITATIONS | [2026-12-02-nojin-shield-mission-ns-m-002-report.md](20-reports/2026-12-02-nojin-shield-mission-ns-m-002-report.md) |
+| NS-M-003 | S7 + S12 (first slices) + P1 apply attempt | S7 response security headers (API + unified host, F-09) implemented+tested; S12 engine security test plan (AC-13); P1 verify.yml apply attempted per owner directive | COMPLETED (review pending) | PASS_WITH_LIMITATIONS | [2026-12-02-nojin-shield-mission-ns-m-003-report.md](20-reports/2026-12-02-nojin-shield-mission-ns-m-003-report.md) |
 
 Status values follow program §۵۰ (`NOT_STARTED / IN_PROGRESS / BLOCKED / COMPLETED /
 REVIEWED / VALIDATED`); result values follow §۵۰ (`PASS / PASS_WITH_LIMITATIONS /
@@ -47,12 +49,12 @@ recorded honestly — `COMPLETED` here does not mean `VALIDATED`.
 | S4 | Security Foundation | `PLANNED` | — |
 | S5 | Identity & Authentication | `IN_PROGRESS` (MFA TOTP + session gate implemented & tested — first slice; `required` enforcement is the owner's pre-deployment switch) | [../../../services/api/src/domains/mfa.mjs](../../../services/api/src/domains/mfa.mjs), [../../../services/api/tests/mfa.test.mjs](../../../services/api/tests/mfa.test.mjs) |
 | S6 | Authorization | `PLANNED` (base controls exist, see S0 baseline) | — |
-| S7 | Frontend Security | `PLANNED` | — |
+| S7 | Frontend Security | `IN_PROGRESS` (baseline response security headers on every API JSON response and the unified host's HTML/static/error paths — first slice; full frontend review open) | [../../../services/api/src/server.mjs](../../../services/api/src/server.mjs), [../../../scripts/unified-serve.test.mjs](../../../scripts/unified-serve.test.mjs) |
 | S8 | API Security | `IN_PROGRESS` (public-endpoint buckets + body caps + allowlist guardrail — first slice) | [../../../services/api/tests/public-endpoint-abuse.test.mjs](../../../services/api/tests/public-endpoint-abuse.test.mjs), [08-api-security/api-inventory.md](08-api-security/api-inventory.md) |
 | S9 | Application Security | `PLANNED` | — |
 | S10 | Data Security | `PLANNED` (at-rest encryption/backup open — F-07) | — |
 | S11 | Infrastructure Security | `PLANNED` (infrastructure itself is UNKNOWN — see S0 baseline; P6 owner-blocked) | — |
-| S12 | HyDroMA Security | `PLANNED` (engine boundary controls exist, see S0 baseline) | — |
+| S12 | HyDroMA Security | `IN_PROGRESS` (engine security test plan issued — AC-13 first pass: 10 control→witness rows, negative matrix, 4 registered gaps) | [12-hydroma-security/engine-security-test-plan.md](12-hydroma-security/engine-security-test-plan.md) |
 | S13 | Agent Security | `IN_PROGRESS` (identity record AIR-001 + kill-switch runbook registered — first slice) | [13-agent-security/agent-registry.md](13-agent-security/agent-registry.md) |
 | S14 | Monitoring & Detection | `PLANNED` | — |
 | S15 | Incident Response & Recovery | `PLANNED` | — |
