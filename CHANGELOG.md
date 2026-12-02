@@ -6,6 +6,70 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-12-02 — NOJIN SHIELD mission NS-M-003: S7 response security headers (first slice) + S12 engine security test plan (AC-13) + P1 apply attempt (owner directive "موج بعدی را اجرا کنید")
+
+### Added
+
+- **S7 — response security headers (first slice; finding F-09).** Every API JSON
+  response (success, error, rate-limited 429, CORS preflight 204) now carries
+  `x-content-type-options: nosniff`, `x-frame-options: DENY`,
+  `referrer-policy: no-referrer` and `content-security-policy: default-src 'none';
+  frame-ancestors 'none'` (callers may still override per response). The unified
+  production host (`scripts/unified-serve.mjs`) pins
+  `referrer-policy: strict-origin-when-cross-origin` on every static/404/500/301/
+  proxy-failure response, adds `nosniff` to its text and JSON error paths, and
+  gives HTML responses `x-frame-options: DENY` plus the inline-safe CSP subset
+  `frame-ancestors 'none'; object-src 'none'; base-uri 'self'` — the strict
+  `script-src 'self'` value is deliberately not registered because the platform
+  entry page uses an inline bootstrap script; HSTS belongs to the undocumented
+  TLS layer (U-01). Witnesses: `services/api/tests/security-headers.test.mjs`
+  (5 passing) and `scripts/unified-serve.test.mjs` (5 passing, incl. raw-wire
+  path-traversal rejection), wired into `test:arch`.
+- **S12 — HyDroMA engine security test plan (AC-13 first pass; P5 second half).**
+  `security/nojin-shield/12-hydroma-security/engine-security-test-plan.md` maps
+  ten engine-security controls to committed witnesses (worker isolation, fail-
+  closed registry, input validation, payload caps, fingerprints, SSRF egress
+  guard, boundary guardrails, tenant isolation, failure honesty, NOT_VALIDATED
+  banner), publishes the adversary-action coverage matrix and registers four open
+  gaps (OS-level per-run quotas, fuzzing, dataset-poisoning adversarial tests,
+  uncapped worker log volume) with dispositions. Nothing claimed VALIDATED.
+
+### Attempted
+
+- **P1 — the one-step apply of `docs/workflows/verify.yml.proposed` to
+  `.github/workflows/verify.yml`** attempted again after the wave push, per the
+  owner's standing directive; the outcome is recorded in the addendum below.
+
+### CI observation & P1 apply outcome (addendum)
+
+- **CI on the wave pushes (legacy workflow still active until P1 lands):**
+  `aaeeb27` → `verify` **failure** (16 s — the Install step fails with exit code 2,
+  the documented F-01 shape); `d8cf9ed` → `verify` **failure** (11 s, same Install
+  shape). The wave content itself is byte-verified on `main` (blob-SHA match for
+  all five commit-A files and all three commit-B documents), so the red shape is
+  attributable to the legacy workflow only, not to the wave content.
+- **P1 apply — seventh confirmation (recorded honestly):** the verbatim write of
+  `docs/workflows/verify.yml.proposed` onto `.github/workflows/verify.yml` was
+  attempted once more per the owner directive and refused again with
+  `403 Resource not accessible by integration` on the workflow-file PUT; the
+  gateway attributes the refusal to the GitHub App's authorization scope and
+  instructs not to retry with identical parameters. No bypass was attempted.
+  The proposal stays in place untouched (blob
+  `57c8eb4c3bd2a61d7d57fc08756bb9e168ccb1a3`; current target blob
+  `33c9d400b2c6ce54ee61a9f46dfc5503f0e89987`).
+- **Owner-side one-step fix (unchanged, any one suffices):** GitHub → Settings →
+  Applications → the installed integration → include `mahak1988/HyDroMa` in its
+  authorized repositories (organization repositories additionally need the org
+  admin's approval) and grant the `workflows` permission; after either, this
+  apply re-runs (or the proposal file is copied over the workflow manually —
+  identical bytes) and the complete chain executes end-to-end in CI.
+- **Run 46720803339 has concluded** (it had stayed queued during earlier
+  observations): conclusion **failure** — `verify` failed at the Install step
+  (14 s, exit code 2); on this run `hydroma-python` **failed** (29 s) — the page
+  summary shows only the Node.js 20 deprecation warning and does not expose the
+  failing step; on the earlier run 46706340715 the same job succeeded (19 s).
+  Recorded as observed, without inventing a root cause.
+
 ## [Unreleased] — 2026-12-02 — NOJIN SHIELD mission NS-M-002: priority waves P2/P4/P5 implemented, S3 architecture registered, P3/P7 governance by runbook (owner directive "موج‌های بعدی طبق اولویت‌های P1–P7 … ادامه بدید")
 
 ### Added
