@@ -71,12 +71,26 @@ const MODEL_REGISTRY = [
 
 /* ------------------------------- utilities ------------------------------- */
 
+// Baseline response security headers (S7/P-wave slice, finding F-09). Every JSON
+// response is un-sniffable, unframed, referrer-free and carries a restrictive CSP.
+// Callers may still override via the per-response `headers` argument (last spread).
+// HSTS is deliberately NOT set here: it belongs to the TLS-terminating deployment
+// layer, which is undocumented today (S0 unknowns U-01/U-06) — registered, not
+// silently skipped.
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+};
+
 const json = (res, status, body, headers = {}) => {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(payload),
     "cache-control": "no-store",
+    ...SECURITY_HEADERS,
     ...headers,
   });
   res.end(payload);
@@ -814,6 +828,7 @@ export function createApp(options = {}) {
         "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
         "access-control-allow-headers": "content-type",
         "access-control-max-age": "600",
+        ...SECURITY_HEADERS,
       });
       return res.end();
     }
