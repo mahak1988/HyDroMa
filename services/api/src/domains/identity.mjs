@@ -80,7 +80,10 @@ export function registerIdentityRoutes() {
     db.prepare("UPDATE users SET last_active_at = ? WHERE id = ?").run(now(), row.id);
     const session = createSession(db, row.id);
     audit(db, { actorId: row.id, action: "auth.login", entity: "user", entityId: row.id });
-    return json(res, 200, { user: userView(row) }, { "set-cookie": sessionCookie(session.token, session.expires, cookieSecure(req)) });
+    // S5/P4 wave: tell the client whether this account must complete the MFA
+    // challenge before other routes open (server.mjs dispatch gate).
+    const mfaRequired = Boolean(db.prepare("SELECT enabled FROM user_mfa WHERE user_id = ?").get(row.id)?.enabled);
+    return json(res, 200, { user: userView(row), mfaRequired }, { "set-cookie": sessionCookie(session.token, session.expires, cookieSecure(req)) });
   });
 
   route("POST", /^\/v1\/auth\/logout$/u, async (req, res) => {
