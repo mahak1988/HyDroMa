@@ -74,6 +74,12 @@ export function registerIdentityRoutes() {
     const row = db.prepare("SELECT * FROM users WHERE email = ?").get(email);
     if (!row || row.status !== "active" || !verifyPassword(password, row.password_hash)) {
       rate.hit(ip); // count only failed attempts; success below resets the window
+      // S14 first slice (finding F-08): failed logins are security events.
+      // The audit row never carries the attempted password or the email text;
+      // the account id is recorded only when the account exists, and the
+      // response stays the generic 401 (no user enumeration).
+      const reason = !row ? "unknown_account" : row.status !== "active" ? "inactive_account" : "invalid_password";
+      audit(db, { actorId: row?.id ?? null, action: "auth.login.failed", entity: "user", entityId: row?.id ?? null, detail: { reason, ip } });
       return fail(res, 401, "invalid_credentials", "Email or password is incorrect.");
     }
     rate.reset(ip);
