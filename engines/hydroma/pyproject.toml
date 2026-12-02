@@ -10,8 +10,15 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
+# S4 first slice (NS-M-005, finding F-02/R-02 residual): the [test] extra is
+# pinned to exact, locally-verified versions (supply-chain hardening — an
+# unpinned pytest/httpx is a silent floating dependency). The [api], [connect]
+# and [raster] extras stay unpinned BY RECORDED DECISION: they are optional
+# runtime extras not exercised by any in-repo suite; pinning them is the
+# program §۱۱ tool-selection decision and stays owner-gated (registered
+# residual, security/nojin-shield/04-foundation/foundation-controls.md).
 api = ["fastapi", "uvicorn[standard]", "httpx"]
-test = ["pytest", "httpx"]
+test = ["pytest==9.0.2", "httpx==0.28.1"]
 # Optional environmental-data connectors (Phase 3.96). The scientific core
 # never imports these; they are only needed to run live acquisition.
 connect = ["httpx", "pystac"]
