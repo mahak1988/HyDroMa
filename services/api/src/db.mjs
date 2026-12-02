@@ -300,7 +300,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL,
-  expires_at TEXT NOT NULL
+  expires_at TEXT NOT NULL,
+  mfa_passed INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS invites (
@@ -1250,6 +1251,32 @@ export const MIGRATIONS = [
   decided_at TEXT,
   decision_note TEXT NOT NULL DEFAULT ''
 )`,
+    ],
+  },
+  {
+    version: 16,
+    name: "mfa_totp_and_session_challenge_state",
+    statements: [
+      // NOJIN SHIELD S5 wave (priority P4 — privileged-account hardening,
+      // finding F-04; GOV-02: admin/owner accounts must be MFA-protected
+      // before any public production deployment). Per-user TOTP enrolment with
+      // replay-guarded high-water counter and single-use recovery codes stored
+      // only as SHA-256 hashes. Sessions carry the per-session challenge state
+      // so a stolen pre-challenge cookie cannot pass the gate. Additive only:
+      // existing sessions keep mfa_passed=0, so an MFA-enabled user must
+      // complete the challenge once after this migration — never silently
+      // upgraded (fail-secure, NS-P08).
+      `CREATE TABLE IF NOT EXISTS user_mfa (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  secret TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  confirmed_at TEXT,
+  last_used_counter INTEGER NOT NULL DEFAULT 0,
+  recovery_codes TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)`,
+      "ALTER TABLE sessions ADD COLUMN mfa_passed INTEGER NOT NULL DEFAULT 0",
     ],
   },
 ];

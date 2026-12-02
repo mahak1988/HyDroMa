@@ -41,14 +41,18 @@ export const hashToken = (token) => createHash("sha256").update(token).digest("h
 export function readSession(db, token) {
   if (!token) return null;
   const row = db
-    .prepare("SELECT s.user_id AS userId, s.expires_at AS expiresAt FROM sessions s WHERE s.token_hash = ?")
+    .prepare(
+      // mfa_passed carries the per-session TOTP challenge state (S5/P4 wave):
+      // 0 = created before the challenge was solved, 1 = challenge passed.
+      "SELECT s.user_id AS userId, s.expires_at AS expiresAt, s.mfa_passed AS mfaPassed FROM sessions s WHERE s.token_hash = ?",
+    )
     .get(hashToken(token));
   if (!row) return null;
   if (new Date(row.expiresAt).getTime() < Date.now()) {
     db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(token));
     return null;
   }
-  return { userId: row.userId, expiresAt: row.expiresAt };
+  return { userId: row.userId, expiresAt: row.expiresAt, mfaPassed: row.mfaPassed === 1 };
 }
 
 export function destroySession(db, token) {
