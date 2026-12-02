@@ -4,6 +4,14 @@
  * Labels come from the host app through `labels` (i18n catalogs stay the single
  * string source — this component holds no UI text). The panel only talks to the
  * real API through RealSessionProvider; there is no demo path here.
+ *
+ * MFA challenge (NOJIN SHIELD S5/P4): when the session is gated behind the TOTP
+ * step, the panel renders ONLY the challenge — never a login form that would
+ * pretend the password step is still pending, and never a console whose every
+ * query would 403. The five `mfa*` labels are optional with built-in English
+ * defaults so every existing host keeps compiling; localized strings are
+ * passed by the host through the same labels object (the localized catalog
+ * wave overrides these defaults per locale).
  */
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -30,12 +38,18 @@ export type AuthPanelLabels = {
   modeLogin: string;
   modeRegister: string;
   modeInvite: string;
+  /** MFA challenge labels — optional; English defaults keep every host compiling. */
+  mfaTitle?: string;
+  mfaCodeLabel?: string;
+  mfaRecoveryLabel?: string;
+  mfaSubmit?: string;
+  mfaHint?: string;
 };
 
 type Mode = "login" | "register" | "invite";
 
 export function AuthPanel({ labels, onAccepted }: { labels: AuthPanelLabels; onAccepted?: () => void }) {
-  const { login, register, acceptInvite } = useRealSession();
+  const { login, register, acceptInvite, mfaPending, completeMfaChallenge, logout } = useRealSession();
   const [mode, setMode] = useState<Mode>("login");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,11 +60,110 @@ export function AuthPanel({ labels, onAccepted }: { labels: AuthPanelLabels; onA
   const [name, setName] = useState("");
   const [organizationName, setOrganizationName] = useState("");
   const [inviteToken, setInviteToken] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaRecovery, setMfaRecovery] = useState("");
+
+  const mfaText = {
+    title: labels.mfaTitle ?? "Two-factor verification",
+    codeLabel: labels.mfaCodeLabel ?? "6-digit code",
+    recoveryLabel: labels.mfaRecoveryLabel ?? "Recovery code (optional)",
+    submit: labels.mfaSubmit ?? "Verify",
+    hint: labels.mfaHint ?? "Enter the 6-digit code from your authenticator app, or a recovery code.",
+  };
 
   const translateError = (code: string): string => {
     // The API returns machine-readable codes; the host maps them to strings.
     return code;
   };
+
+  const inputClass =
+    "w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--fg)]";
+  const buttonClass =
+    "w-full rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium text-[var(--primary-fg)] disabled:opacity-60";
+
+  async function onMfaSubmit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const code = mfaCode.trim();
+      const recoveryCode = mfaRecovery.trim();
+      // The server requires exactly one of the two factors.
+      if (!code && !recoveryCode) {
+        setError(mfaText.hint);
+        return;
+      }
+      await completeMfaChallenge({
+        ...(code ? { code } : {}),
+        ...(recoveryCode ? { recoveryCode } : {}),
+      });
+      setMfaCode("");
+      setMfaRecovery("");
+      onAccepted?.();
+    } catch (cause) {
+      const code =
+        typeof cause === "object" && cause !== null && "code" in cause ? String((cause as { code: unknown }).code) : "unknown";
+      setError(translateError(code));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (mfaPending) {
+    return (
+      <section className="mx-auto w-full max-w-md">
+        <h1 className="mb-1 text-xl font-semibold">{mfaText.title}</h1>
+        {error ? (
+          <p role="alert" className="mt-2 rounded-md bg-[var(--danger-soft, transparent)] p-2 text-sm" style={{ color: "var(--danger)" }}>
+            {error}
+          </p>
+        ) : null}
+        <p className="mt-2 text-xs opacity-70">{mfaText.hint}</p>
+        <form onSubmit={onMfaSubmit} className="mt-4 space-y-3">
+          <label className="block text-sm">
+            <span className="mb-1 block">{mfaText.codeLabel}</span>
+            <input
+              className={inputClass}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={mfaCode}
+              onChange={(e) => setMfaCode(e.target.value)}
+              dir="ltr"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block">{mfaText.recoveryLabel}</span>
+            <input
+              className={inputClass}
+              autoComplete="off"
+              value={mfaRecovery}
+              onChange={(e) => setMfaRecovery(e.target.value)}
+              dir="ltr"
+            />
+          </label>
+          <button className={buttonClass} type="submit" disabled={busy}>
+            {busy ? labels.submitting : mfaText.submit}
+          </button>
+        </form>
+        <div className="mt-4 text-sm">
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              setMfaCode("");
+              setMfaRecovery("");
+              setError(null);
+              setMode("login");
+              void logout();
+            }}
+          >
+            {labels.switchToLogin}
+          </button>
+        </div>
+        <span className="hidden">{labels.switchToInvite}</span>
+      </section>
+    );
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -81,11 +194,6 @@ export function AuthPanel({ labels, onAccepted }: { labels: AuthPanelLabels; onA
       setBusy(false);
     }
   }
-
-  const inputClass =
-    "w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--fg)]";
-  const buttonClass =
-    "w-full rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-medium text-[var(--primary-fg)] disabled:opacity-60";
 
   return (
     <section className="mx-auto w-full max-w-md">
