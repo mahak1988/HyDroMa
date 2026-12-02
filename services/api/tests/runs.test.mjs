@@ -66,8 +66,8 @@ test("schema: versioned migration is recorded once and is idempotent", () => {
   rmSync(file, { force: true });
   for (const suffix of ["-wal", "-shm"]) rmSync(file + suffix, { force: true });
 
-  assert.deepEqual(v1, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], "migrations 1-15 applied");
-  assert.deepEqual(v2, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], "reopening does not reapply migrations");
+  assert.deepEqual(v1, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "migrations 1-16 applied");
+  assert.deepEqual(v2, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "reopening does not reapply migrations");
   assert.equal(fk.foreign_keys, 1, "foreign keys enforced");
   assert.equal(busy, 5000, "busy timeout configured");
   assert.ok(indexes.includes("idx_hydroma_runs_org_status"), "org/status index present");

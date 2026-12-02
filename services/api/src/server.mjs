@@ -27,6 +27,7 @@ import {
 } from "./auth.mjs";
 import { setDomainContext } from "./domains/context.mjs";
 import { registerIdentityRoutes } from "./domains/identity.mjs";
+import { registerMfaRoutes } from "./domains/mfa.mjs";
 import { registerCatalogRoutes } from "./domains/catalog.mjs";
 import { registerResourcesRoutes } from "./domains/resources.mjs";
 import { registerNotificationsRoutes } from "./domains/notifications.mjs";
@@ -46,6 +47,7 @@ import { registerPlatformRoutes } from "./domains/platform.mjs";
 import { registerMrvRoutes } from "./domains/mrv.mjs";
 import { registerTerritoriesRoutes } from "./domains/territories.mjs";
 import { registerEdiRoutes } from "./domains/edi.mjs";
+import { generateTotpSecret, otpauthUri, verifyTotp } from "./totp.mjs";
 
 const PORT = Number(process.env.PORT ?? 8000);
 const VERSION = "0.1.0";
@@ -235,6 +237,10 @@ const MAX_INPUT_BYTES = 256 * 1024;
 const MAX_OUTPUT_BYTES = 256 * 1024;
 const MAX_PROVENANCE_BYTES = 64 * 1024;
 const MAX_UNITS_BYTES = 16 * 1024;
+// Public unauthenticated compute routes accept far smaller bodies than the
+// authenticated default: deterministic local calculators need no megabytes
+// (S8/P5 wave, finding F-05 — abuse surface shrink).
+const PUBLIC_COMPUTE_BODY_LIMIT = 64 * 1024;
 const SENSITIVE_KEY = /(pass(word|phrase)?|secret|token|api[-_]?key|private[-_]?key|credential)/iu;
 
 const byteLength = (value) => Buffer.byteLength(typeof value === "string" ? value : JSON.stringify(value), "utf8");
@@ -543,6 +549,39 @@ export function createApp(options = {}) {
       "retry-after": String(retryAfter),
     });
 
+  // MFA session gate (S5/P4 wave — finding F-04, GOV-02 authentication policy).
+  // `challenge` (default): accounts that ENABLED MFA must pass the TOTP
+  // challenge once per session before any other authenticated route.
+  // `required`: additionally blocks privileged write-role accounts without MFA
+  // — the pre-deployment GOV-02 target state, switched on by the owner.
+  // `off` exists for tests only; production defaults stay fail-secure.
+  const MFA_ENFORCEMENT = String(options.mfaEnforcement ?? process.env.NOJIN_MFA_ENFORCEMENT ?? "challenge");
+  const MFA_EXEMPT_PATHS = [/^\/v1\/auth\/mfa\//u, /^\/v1\/auth\/logout$/u, /^\/v1\/auth\/me$/u];
+  const mfaLimit = createRateLimiter({
+    max: options.mfaRateLimit?.max ?? Number(process.env.NOJIN_MFA_RATE_MAX ?? 8),
+    windowMs: options.mfaRateLimit?.windowMs ?? Number(process.env.NOJIN_MFA_RATE_WINDOW_MS ?? 5 * 60_000),
+    disabled: options.mfaRateLimit?.disabled ?? false,
+  });
+
+  // Public-endpoint abuse control (S8/P5 wave — finding F-05): dedicated
+  // fixed-window buckets for the unauthenticated routes. `compute` covers the
+  // science calculators and STAC search; `metadata` covers cheap reads
+  // (/v1/models, STAC collections). /health declares no bucket — liveness
+  // probes must never be throttled. Same in-process limits as the main
+  // limiter: multi-instance deployments need a shared store (documented limit).
+  const publicBuckets = {
+    compute: createRateLimiter({
+      max: options.publicComputeRateLimit?.max ?? Number(process.env.NOJIN_PUBLIC_COMPUTE_RATE_MAX ?? 30),
+      windowMs: options.publicComputeRateLimit?.windowMs ?? Number(process.env.NOJIN_PUBLIC_COMPUTE_RATE_WINDOW_MS ?? 60_000),
+      disabled: options.publicComputeRateLimit?.disabled ?? false,
+    }),
+    metadata: createRateLimiter({
+      max: options.publicMetadataRateLimit?.max ?? Number(process.env.NOJIN_PUBLIC_METADATA_RATE_MAX ?? 120),
+      windowMs: options.publicMetadataRateLimit?.windowMs ?? Number(process.env.NOJIN_PUBLIC_METADATA_RATE_WINDOW_MS ?? 60_000),
+      disabled: options.publicMetadataRateLimit?.disabled ?? false,
+    }),
+  };
+
   // Secure cookie (SEC-05): `Secure` is added on HTTPS. Local http dev keeps the
   // attribute off so sessions still work. `options.cookieSecure` overrides for tests.
   const cookieSecure = (req) => {
@@ -713,9 +752,10 @@ export function createApp(options = {}) {
   const isoDate = (value) => /^\d{4}-\d{2}-\d{2}$/u.test(value) && !Number.isNaN(Date.parse(value));
 
   // ---- domain modules (modular-monolith extraction; order = original route order) ----
-  setDomainContext({ACT_CATEGORIES, ACT_TRANSITIONS, AGRI_CATEGORIES, AGRI_PRIORITIES, DEFAULT_ORIGINS, GatewayError, HYDROMA_READINESS_CONTRACT, IRRIGATION_MODEL, MAX_INPUT_BYTES, MAX_OUTPUT_BYTES, MAX_PROVENANCE_BYTES, MAX_UNITS_BYTES, MODEL_MAPPINGS, MODEL_REGISTRY, PART_TRANSITIONS, PLATFORM_OWNER_EMAILS, PORT, RESOURCE_TYPES, ROLE_RANK, RUN_TRANSITIONS, SENSITIVE_KEY, SESSION_COOKIE, TASK_TRANSITIONS, VERSION, WRITE_ROLES, actEvent, actView, allowedOrigins, assembleDataset, assertSafeGatewayUrl, assessView, attemptView, audit, byteLength, canonicalJson, canonicalize, clearedCookie, clientIp, computeReadiness, convertUnit, cookieSecure, cors, createHash, createHttpServer, createRateLimiter, createSession, database, db, destroySession, envObservationView, executeIrrigation, executeModel, fail, findSensitiveKey, hashJson, hashPassword, hashToken, isAllowedOrigin, isEmail, isoDate, json, limited, mapModelInput, membershipOf, membershipView, membershipsOf, newId, now, openDatabase, orgFrom, orgView, parseCookies, parseJson, partView, randomBytes, rate, readJson, readSession, releaseExecutionSlot, requireWrite, route, runGdd, runHargreavesEt0, runView, sessionCookie, slugify, soilObservationView, soilProfileView, stacContract, str, taskEvent, taskView, tryAcquireExecutionSlot, userView, validateEnvRecord, validateIrrigationInput, validateRunContext, validateTaskRefs, verifyPassword});
+  setDomainContext({ACT_CATEGORIES, ACT_TRANSITIONS, AGRI_CATEGORIES, AGRI_PRIORITIES, DEFAULT_ORIGINS, GatewayError, HYDROMA_READINESS_CONTRACT, IRRIGATION_MODEL, MAX_INPUT_BYTES, MAX_OUTPUT_BYTES, MAX_PROVENANCE_BYTES, MAX_UNITS_BYTES, MODEL_MAPPINGS, MODEL_REGISTRY, PART_TRANSITIONS, PLATFORM_OWNER_EMAILS, PORT, RESOURCE_TYPES, ROLE_RANK, RUN_TRANSITIONS, SENSITIVE_KEY, SESSION_COOKIE, TASK_TRANSITIONS, VERSION, WRITE_ROLES, actEvent, actView, allowedOrigins, assembleDataset, assertSafeGatewayUrl, assessView, attemptView, audit, byteLength, canonicalJson, canonicalize, clearedCookie, clientIp, computeReadiness, convertUnit, cookieSecure, cors, createHash, createHttpServer, createRateLimiter, createSession, database, db, destroySession, envObservationView, executeIrrigation, executeModel, fail, findSensitiveKey, generateTotpSecret, hashJson, hashPassword, hashToken, isAllowedOrigin, isEmail, isoDate, json, limited, mapModelInput, mfaLimit, membershipOf, membershipView, membershipsOf, newId, now, openDatabase, otpauthUri, orgFrom, orgView, parseCookies, parseJson, partView, randomBytes, rate, readJson, readSession, releaseExecutionSlot, requireWrite, route, runGdd, runHargreavesEt0, runView, sessionCookie, slugify, soilObservationView, soilProfileView, stacContract, str, taskEvent, taskView, tryAcquireExecutionSlot, userView, validateEnvRecord, validateIrrigationInput, validateRunContext, validateTaskRefs, verifyPassword, verifyTotp});
 
   registerIdentityRoutes();
+  registerMfaRoutes();
   registerCatalogRoutes();
   registerResourcesRoutes();
   registerNotificationsRoutes();
@@ -736,7 +776,7 @@ export function createApp(options = {}) {
   registerTerritoriesRoutes();
   registerEdiRoutes();
 
-  route("GET", /^\/v1\/models$/u, async (req, res) => json(res, 200, { models: MODEL_REGISTRY, source: "eco-nojin-api" }));
+  route("GET", /^\/v1\/models$/u, async (req, res) => json(res, 200, { models: MODEL_REGISTRY, source: "eco-nojin-api" }), { auth: false, publicBucket: "metadata" });
   route("GET", /^\/health$/u, async (req, res) => json(res, 200, { status: "ok", service: "eco-nojin-api", version: VERSION }));
 
   /* ------------------------------ dispatch ------------------------------ */
@@ -746,27 +786,27 @@ export function createApp(options = {}) {
   route("GET", /^\/v1\/stac\/search$/u, async (req, res, ctx, url) => {
     const result = await stacContract.search(Object.fromEntries(url.searchParams.entries()));
     return json(res, 200, result);
-  }, { auth: false });
+  }, { auth: false, publicBucket: "compute" });
 
   route("GET", /^\/v1\/stac\/collections\/(?<id>[\w-]+)$/u, async (req, res, ctx) => {
     const collection = await stacContract.getCollection(ctx.params.id);
     if (!collection) return fail(res, 404, "not_found", "Collection not found.");
     return json(res, 200, collection);
-  }, { auth: false });
+  }, { auth: false, publicBucket: "metadata" });
 
   /* ------------------------------- science ------------------------------ */
 
   route("POST", /^\/v1\/science\/gdd$/u, async (req, res, ctx) => {
-    const body = await readJson(req);
+    const body = await readJson(req, PUBLIC_COMPUTE_BODY_LIMIT);
     const result = runGdd(body, { runId: newId("run"), requestedBy: ctx.user?.id ?? "local" });
     return json(res, result.status === "completed" ? 200 : 422, result);
-  }, { auth: false });
+  }, { auth: false, publicBucket: "compute" });
 
   route("POST", /^\/v1\/science\/et0$/u, async (req, res, ctx) => {
-    const body = await readJson(req);
+    const body = await readJson(req, PUBLIC_COMPUTE_BODY_LIMIT);
     const result = runHargreavesEt0(body, { runId: newId("run"), requestedBy: ctx.user?.id ?? "local" });
     return json(res, result.status === "completed" ? 200 : 422, result);
-  }, { auth: false });
+  }, { auth: false, publicBucket: "compute" });
   return async function handler(req, res) {
     cors(req, res);
     if (req.method === "OPTIONS") {
@@ -797,12 +837,44 @@ export function createApp(options = {}) {
       if (!match) continue;
 
       const ctx = { params: match.groups ?? {}, user: null, body: undefined };
+
+      // Public-endpoint abuse control (S8/P5 wave): every unauthenticated
+      // route declares a rate-limit bucket; the check runs before any work.
+      if (!entry.opts.auth && entry.opts.publicBucket) {
+        const bucket = publicBuckets[entry.opts.publicBucket];
+        const ip = clientIp(req);
+        const retry = bucket.retryAfter(ip);
+        if (retry) return limited(res, retry);
+        bucket.hit(ip);
+      }
+
+      let session = null;
       if (entry.opts.auth) {
         const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
-        const session = readSession(db, token);
+        session = readSession(db, token);
         if (!session) return fail(res, 401, "unauthenticated", "Sign in to continue.");
         ctx.user = db.prepare("SELECT * FROM users WHERE id = ?").get(session.userId);
         if (!ctx.user || ctx.user.status !== "active") return fail(res, 401, "unauthenticated", "Account is not active.");
+
+        // MFA session gate (S5/P4 wave — GOV-02): an MFA-enabled account must
+        // pass the TOTP challenge once per session before any other route.
+        // Fail-secure (NS-P08): missing state can never bypass the gate.
+        // Exempt: the MFA flow itself, logout and /me (status discovery).
+        if (MFA_ENFORCEMENT !== "off" && !MFA_EXEMPT_PATHS.some((re) => re.test(path))) {
+          const mfaRow = db.prepare("SELECT enabled FROM user_mfa WHERE user_id = ?").get(ctx.user.id);
+          if (mfaRow?.enabled === 1 && !session.mfaPassed) {
+            return fail(res, 403, "mfa_challenge_required", "This account has MFA enabled; complete POST /v1/auth/mfa/challenge to continue.", { mfaPassed: false });
+          }
+          if (
+            MFA_ENFORCEMENT === "required" &&
+            (!mfaRow || mfaRow.enabled !== 1) &&
+            db
+              .prepare("SELECT 1 FROM memberships WHERE user_id = ? AND status = 'active' AND role IN ('owner','admin','manager') LIMIT 1")
+              .get(ctx.user.id)
+          ) {
+            return fail(res, 403, "mfa_required", "Privileged accounts must enable MFA (POST /v1/auth/mfa/enroll) before using the API.", { mfaEnforced: true });
+          }
+        }
       }
 
       try {
