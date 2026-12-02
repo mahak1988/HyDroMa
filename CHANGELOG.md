@@ -6,6 +6,91 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-12-02 — NOJIN SHIELD mission NS-M-002: priority waves P2/P4/P5 implemented, S3 architecture registered, P3/P7 governance by runbook (owner directive "موج‌های بعدی طبق اولویت‌های P1–P7 … ادامه بدید")
+
+### Added
+
+- **P4 — MFA for privileged accounts (S5 first slice; finding F-04; GOV-02
+  authentication policy).** RFC 6238 TOTP implemented stdlib-only
+  (`services/api/src/totp.mjs`; RFC 4226 appendix-D and RFC 6238 vector-verified):
+  per-user enrolment with the secret shown exactly once, confirmation that issues
+  ten single-use recovery codes stored only as SHA-256 hashes, per-session challenge
+  with a replay-guarded counter high-water mark, and disable that requires a valid
+  code and revokes every session of the account. The dispatch gate in `server.mjs`
+  blocks **all** authenticated routes for MFA-enabled accounts until the session has
+  passed the challenge (fail-secure NS-P08; exempt: `/v1/auth/mfa/*`, logout, `/me`).
+  Enforcement switch `NOJIN_MFA_ENFORCEMENT` = `challenge` (default — accounts that
+  enabled MFA are gated) / `required` (additionally blocks privileged write-role
+  accounts without MFA — the documented pre-deployment GOV-02 switch) / `off`
+  (tests only). Migration 16 adds `user_mfa` and `sessions.mfa_passed` additively;
+  login responses now carry `mfaRequired`. Witnesses: `services/api/src/domains/mfa.mjs`,
+  `services/api/tests/mfa.test.mjs` (11 passing incl. vectors, replay, recovery,
+  disable, enforcement modes).
+- **P5 — public-endpoint abuse controls (S8 first slice; finding F-05).** Dedicated
+  fixed-window per-IP buckets for the unauthenticated surface: `compute`
+  (`/v1/science/gdd`, `/v1/science/et0`, `/v1/stac/search`; 30/min default, shared) and
+  `metadata` (`/v1/models`, `/v1/stac/collections/:id`; 120/min default), `/health`
+  deliberately unthrottled for liveness probes; public compute bodies capped at 64 KB
+  (413 beyond). `scripts/security/check-api-surface.mjs` enforces the reviewed
+  10-route public allowlist (NS-P03 deny by default — any new public route fails the
+  gate) and `--write` regenerates the committed inventory
+  `security/nojin-shield/08-api-security/api-inventory.md` (153 routes, 10 public).
+  Witnesses: `services/api/tests/public-endpoint-abuse.test.mjs` (6 passing),
+  `scripts/security/check-api-surface.test.mjs` (5 passing).
+- **P2 — local DevSecOps gates (S16 first slice; finding F-02).** Stdlib-only,
+  wired into `package.json` and `test:arch`: `security:secrets` (high-confidence
+  token signatures, private-key blocks, URL credentials, entropy-gated
+  secret-named literals; **self-scan: 1634 files, 0 findings**), `security:sbom`
+  (CycloneDX 1.5 from `pnpm-lock.yaml` + workspace manifests + engines pyproject;
+  285 components → `artifacts/sbom.json`, gitignored), `security:api-surface`.
+  Tool selections for later waves (gitleaks, OSV-Scanner, Semgrep, ZAP) remain the
+  program §۱۱ plan. Witness: `scripts/security/*.test.mjs` (15 passing),
+  `16-devsecops/P2-devsecops-local-gates.md`.
+- **S3 — Security Architecture (GOV-03).**
+  `security/nojin-shield/02-architecture/GOV-03-security-architecture.md` maps the
+  thirteen defensive layers L01–L13 to concrete repo assets with file witnesses and
+  program-§۴۳ maturity states, maps data classes D0–D3, links AC-04/05/08/19 and
+  carries every open gap forward; decision anchor
+  `docs/adr/ADR-0015-security-architecture.md` (in-repo stdlib-first controls; deny
+  by default; MFA as a session gate; runbook governance; no WAF/IAM/DAST procurement
+  at this phase).
+- **P3 — branch protection runbook (owner one-step).**
+  `security/nojin-shield/16-devsecops/P3-branch-protection-runbook.md`: exact GitHub
+  steps (ruleset for `main`: no force pushes/deletions, required checks
+  `verify`/`hydroma-python`/`ai-workforce-python` after the P1 apply, owner bypass
+  preserving the direct-push convention). Branch protection is a repository setting
+  outside the agent's tooling — recorded honestly, not silently skipped (F-03/R-03).
+- **P7 — agent security control plane (S13 first slice).**
+  `security/nojin-shield/13-agent-security/agent-registry.md`: Agent Identity Record
+  AIR-001 (program §۲۲ fields; verified scopes incl. the five-times-confirmed
+  `workflows` denial), §۲۸ human-oversight mapping A0–A4, §۲۹ kill-switch runbook
+  (revoke → suspend → audit → rotate → record) and §۲۳ tool-class risk table.
+
+### Changed
+
+- `package.json`: new scripts `security:secrets`, `security:sbom`,
+  `security:api-surface`; `test:arch` extended with the three security-script test
+  files (they run in the local verify chain now and in CI once the P1 one-step lands).
+- `services/api/src/auth.mjs`: `readSession` also returns the per-session
+  `mfaPassed` state.
+- `services/api/tests/runs.test.mjs`: migration-list assertion updated to 1–16.
+- `security/nojin-shield/README.md`: layout, mission register (NS-M-002) and phase
+  board (S3 `IMPLEMENTED` first pass; S5/S8/S13/S16 `IN_PROGRESS`).
+
+### Registered (not fixed in this wave)
+
+- **`pnpm-lock.yaml` anomaly discovered:** the committed lockfile contains duplicated
+  top-level section sets (`importers`/`packages`/`snapshots` appear twice; the second
+  set carries the real dependency tree). pnpm resolves it and the SBOM parser merges
+  all sections, but a clean re-generation by the owner in a maintenance window is the
+  honest follow-up — recorded per AGENTS.md, not silently repaired.
+- P1 (CI visibility) is attempted at the end of this wave per the owner's directive;
+  any refusal is recorded below. P6 remains owner-blocked (U-01/U-06).
+- Full local verification before push: API suite **205 passing / 0 failing**
+  (incl. 11 MFA + 6 public-endpoint tests), security-script suite 15 passing,
+  `architecture-guardrails` OK, `check-boundaries` OK.
+
+
 ## [Unreleased] — 2026-12-02 — NOJIN SHIELD adoption wave: the cybersecurity program is executed S0–S2 (Mission NS-M-001; prepared on main over `14848751`)
 
 ### Added
