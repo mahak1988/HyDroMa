@@ -100,3 +100,41 @@ test("isolation: simultaneous executions do not share output", async () => {
   assert.equal(b.result.echo.a, 2);
   assert.equal(activeExecutionCount(), 0);
 });
+
+// ---- S12 gap G4 (NS-M-005): stderr volume + diagnosability -------------------
+
+test("G4: worker stderr is capped independently of the stdout payload cap", async () => {
+  const previous = process.env.NOJIN_HYDROMA_STDERR_CAP_BYTES;
+  process.env.NOJIN_HYDROMA_STDERR_CAP_BYTES = "4096";
+  try {
+    // 200 KB of stderr, then a broken stdout payload on a zero exit: the run
+    // fails as invalid_output and the surfaced stderr tail stays bounded.
+    const out = await executeModel(base({
+      args: ["-e", `process.stderr.write('x'.repeat(200000));process.stdin.resume();process.stdin.on('end',()=>process.stdout.write('not json'))`],
+    }));
+    assert.equal(out.ok, false);
+    assert.equal(out.code, "invalid_output");
+    assert.ok(out.stderrTail.length <= 2048, `tail is bounded (got ${out.stderrTail.length})`);
+    assert.equal(out.stderrTruncated, true, "the cap marks the stream truncated");
+  } finally {
+    if (previous === undefined) delete process.env.NOJIN_HYDROMA_STDERR_CAP_BYTES; else process.env.NOJIN_HYDROMA_STDERR_CAP_BYTES = previous;
+  }
+});
+
+test("G4: the stderr tail surfaces the crash reason on unparseable stdout", async () => {
+  const out = await executeModel(base({
+    args: ["-e", `process.stderr.write('Traceback: hydrology kernel overflow\\n');process.stdin.resume();process.stdin.on('end',()=>{process.exit(3)})`],
+  }));
+  assert.equal(out.ok, false);
+  assert.equal(out.code, "engine_error");
+  assert.ok(out.stderrTail.includes("hydrology kernel overflow"), "the operator sees the crash reason");
+  assert.equal(out.stderrTruncated, false, "a small stderr is not marked truncated");
+});
+
+test("G4: a healthy structured error path keeps its shape (no stderr witness added)", async () => {
+  const out = await executeModel(base({ args: ["-e", WORKER.fail] }));
+  assert.equal(out.ok, false);
+  assert.equal(out.code, "model_failed");
+  assert.equal(out.details.x, 1);
+  assert.equal(out.stderrTail, undefined, "structured errors already carry their own details");
+});
