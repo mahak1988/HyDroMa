@@ -84,11 +84,60 @@ Dates are UTC.
   set carries the real dependency tree). pnpm resolves it and the SBOM parser merges
   all sections, but a clean re-generation by the owner in a maintenance window is the
   honest follow-up — recorded per AGENTS.md, not silently repaired.
-- P1 (CI visibility) is attempted at the end of this wave per the owner's directive;
-  any refusal is recorded below. P6 remains owner-blocked (U-01/U-06).
+- P1 (CI visibility) was attempted at the end of this wave per the owner's
+  directive and is recorded as a separate entry below (sixth 403 confirmation).
+  P6 remains owner-blocked (U-01/U-06).
 - Full local verification before push: API suite **205 passing / 0 failing**
   (incl. 11 MFA + 6 public-endpoint tests), security-script suite 15 passing,
   `architecture-guardrails` OK, `check-boundaries` OK.
+
+## [Unreleased] — 2026-12-02 — P1 apply attempt after the P1–P7 waves (recorded honestly — sixth confirmation) + CI evidence
+
+### Attempted but blocked (recorded honestly — sixth confirmation)
+
+- **Applying `docs/workflows/verify.yml.proposed` verbatim to
+  `.github/workflows/verify.yml` was attempted once more this wave** — the
+  owner directive: "…پس از اتمام اعمال docs/workflows/verify.yml.proposed روی
+  .github/workflows/verify.yml (یک قدم) تا زنجیرهٔ کامل verify در CI سبز شود" —
+  after the P1–P7 waves (P2 local gates, P4 MFA, P5 public-endpoint controls,
+  S3 architecture, P3 runbook, P7 agent registry) were implemented, tested and
+  pushed to `main`. The write is still refused: `403 Resource not accessible
+  by integration` on the workflow-file PUT; the gateway attributes the refusal
+  to the GitHub App's authorization scope (repository outside the App's
+  authorized set, or missing `workflows` permission). This is the **sixth
+  confirmation** of the same limitation (2026-11-28 standardization,
+  2026-11-29 witness, 2026-11-29 proposal sync, 2026-12-01 attempt,
+  2026-12-02 re-run, 2026-12-02 NS-M-002 now). No bypass was attempted; per
+  the gateway guidance the identical write is not retried — the proposal file
+  stays in place and the full local verify chain remains the executable gate.
+- **The one-step owner fix is unchanged**: GitHub → Settings → Applications →
+  include `mahak1988/HyDroMa` in the GitHub App's authorized repositories
+  (organization repositories additionally need the org admin's approval), or
+  grant the App the `workflows` permission; after either, the proposal applies
+  (or this wave's apply can be re-run) and the complete chain — typecheck →
+  lint → boundaries → check:arch → test:arch → tokens → apps manifest → unit
+  → API → build, plus the `hydroma-python` and `ai-workforce-python` jobs —
+  executes end-to-end in CI. The newly shipped security gates
+  (`test:arch` incl. the three `scripts/security/*.test.mjs` suites) ride the
+  same application with no further edits.
+
+### Evidence (observed 2026-12-02)
+
+- **run 46720803339 has now concluded** (it had stayed queued during the S0/S1
+  wave observation): status `completed`, conclusion **failure**, run_number
+  132, head `723d3666`, 2026-12-01T18:57:43Z → 18:58:17Z — the previously
+  pending check is closed with the F-01 expected shape.
+- NS-M-002 push train (legacy workflow still active until P1 lands):
+  `6440b92` → run 144 **failure**, `498eb7a` → run 145 **failure**,
+  `15392072` → run 146 **failure** — each `verify` red **at the Install step**
+  (latest: 15 s; all later steps skipped) with `hydroma-python` **success**
+  (latest: 18 s, all steps green; job-level witness on run 46789609767). The
+  F-01 expected shape holds on every push of this wave.
+- Byte-faithfulness witness: every pushed file of this wave was verified with
+  `git show origin/main:<path> | diff - <local path>` → IDENTICAL for all nine
+  P4/P5 code files, the seven P2 script/config files and the nine governance
+  documents, so the red CI shape is attributable to the legacy workflow only,
+  not to the wave content.
 
 
 ## [Unreleased] — 2026-12-02 — NOJIN SHIELD adoption wave: the cybersecurity program is executed S0–S2 (Mission NS-M-001; prepared on main over `14848751`)
