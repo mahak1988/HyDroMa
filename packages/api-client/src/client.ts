@@ -306,6 +306,7 @@ export type ChallengeUpdateInput = {
   description?: string;
   eligibility?: string;
   completionCriteria?: string;
+  verificationMethod?: string;
   rewardRuleId?: string | null;
 };
 
@@ -626,6 +627,24 @@ export type AdjustmentRequest = {
   createdAt: string;
 };
 
+/**
+ * Dataset revision row (GET /v1/datasets/:id/revisions). Revisions are the
+ * immutable history of an assembled scientific dataset: the server orders them
+ * by descending revision and scopes every read to the caller's organization.
+ */
+export type DatasetRevision = {
+  id: string;
+  revision: number;
+  readiness: string;
+  coverage: number;
+  createdAt: string;
+};
+export type DatasetRevisionList = { items: DatasetRevision[]; total: number };
+/** Created-revision reference (POST /v1/datasets/:id/revisions → 201). */
+export type DatasetRevisionRef = { id: string; revision: number };
+/** Optional replacement payload for a new dataset revision. */
+export type DatasetRevisionCreateInput = { payload?: Record<string, unknown> };
+
 export type ApiClientConfig = TransportConfig;
 
 /**
@@ -738,7 +757,7 @@ export function createApiClient(config: ApiClientConfig) {
         transport.request<Record<string, unknown>>({ method: "PATCH", path: `v1/resources/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, body: payload }),
       remove: (type: string, id: string) =>
         transport.request<{ ok: boolean }>({ method: "DELETE", path: `v1/resources/${encodeURIComponent(type)}/${encodeURIComponent(id)}` }),
-      transition: (type: string, id: string, to: string, extra?: Record<string, unknown>) =>
+      transition: (type: "cropCycles" | "projects", id: string, to: string, extra?: Record<string, unknown>) =>
         transport.request<Record<string, unknown>>({ method: "POST", path: `v1/resources/${encodeURIComponent(type)}/${encodeURIComponent(id)}/transition`, body: extra ? { to, ...extra } : { to } }),
     },
     notifications: {
@@ -770,6 +789,14 @@ export function createApiClient(config: ApiClientConfig) {
     models: {
       list: (options?: { signal?: AbortSignal }) =>
         transport.request<ModelList>({ path: "v1/models", signal: options?.signal }),
+    },
+    stac: {
+      /** Public STAC search (GET /v1/stac/search, public compute bucket). Scalar params verbatim; array values must be pre-joined with the STAC comma convention (the HttpStacSearchPort adapter does this joining for spatial consumers). */
+      search: (query: Record<string, string | number | boolean | undefined | null> = {}, options?: { signal?: AbortSignal }) =>
+        transport.request<Record<string, unknown>>({ path: "v1/stac/search", query, signal: options?.signal }),
+      /** Public STAC collection by id (GET /v1/stac/collections/:id, public metadata bucket; 404 envelope when missing). */
+      collection: (id: string, options?: { signal?: AbortSignal }) =>
+        transport.request<Record<string, unknown>>({ path: `v1/stac/collections/${encodeURIComponent(id)}`, signal: options?.signal }),
     },
     rewards: {
       listRules: (organizationId?: string, options?: { signal?: AbortSignal }) =>
@@ -859,6 +886,19 @@ export function createApiClient(config: ApiClientConfig) {
         transport.request<{ items: Array<{ id: string; farmId: string | null; projectId: string | null; startDate: string; endDate: string; readiness: string; coverage: number; createdAt: string }>; total: number }>({ path: "v1/datasets", signal: options?.signal }),
       get: (id: string, options?: { signal?: AbortSignal }) =>
         transport.request<{ dataset: Record<string, unknown> }>({ path: `v1/datasets/${encodeURIComponent(id)}`, signal: options?.signal }),
+      /** Immutable revision history (GET /v1/datasets/:id/revisions, descending revision order). */
+      listRevisions: (id: string, options?: { signal?: AbortSignal }) =>
+        transport.request<DatasetRevisionList>({
+          path: `v1/datasets/${encodeURIComponent(id)}/revisions`,
+          signal: options?.signal,
+        }),
+      /** Append a revision (POST /v1/datasets/:id/revisions; write-role gated, audited as `dataset.revision`). */
+      createRevision: (id: string, payload: DatasetRevisionCreateInput = {}) =>
+        transport.request<DatasetRevisionRef>({
+          method: "POST",
+          path: `v1/datasets/${encodeURIComponent(id)}/revisions`,
+          body: payload,
+        }),
       modelInput: (id: string, payload: { modelId: string; modelVersion: string }) =>
         transport.request<{ modelInput: Record<string, unknown> }>({ method: "POST", path: `v1/datasets/${encodeURIComponent(id)}/model-input`, body: payload }),
     },
