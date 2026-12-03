@@ -129,4 +129,44 @@ describe("api client transport", () => {
     });
     await expect(api.users.get("u1")).rejects.toMatchObject({ code: "timeout" });
   });
+
+  it("lists dataset revisions through the typed namespace", async () => {
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+      jsonResponse(200, {
+        items: [
+          { id: "dataset_abc:r2", revision: 2, readiness: "ready", coverage: 0.94, createdAt: "2026-12-02T00:00:00Z" },
+          { id: "dataset_abc:r1", revision: 1, readiness: "partial", coverage: 0.61, createdAt: "2026-12-01T00:00:00Z" },
+        ],
+        total: 2,
+      }),
+    );
+    const api = createApiClient({ baseUrl: base, fetchImpl: fetchImpl as unknown as typeof fetch });
+    const revisions = await api.datasets.listRevisions("dataset_abc");
+    expect(revisions.total).toBe(2);
+    expect(revisions.items[0]?.revision).toBe(2);
+    expect(revisions.items[1]?.readiness).toBe("partial");
+    const calledUrl = String(fetchImpl.mock.calls[0]?.[0]);
+    expect(calledUrl).toContain("/v1/datasets/dataset_abc/revisions");
+  });
+
+  it("creates a dataset revision as an authenticated mutation", async () => {
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+      jsonResponse(201, { revision: { id: "dataset_abc:r2", revision: 2 } }),
+    );
+    const api = createApiClient({
+      baseUrl: base,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      getCsrfToken: () => "csrf-1",
+      getOrganizationId: () => "org-1",
+    });
+    await expect(
+      api.datasets.createRevision("dataset_abc", { payload: { readiness: "ready", coverage: 0.94 } }),
+    ).resolves.toMatchObject({ revision: { id: "dataset_abc:r2", revision: 2 } });
+    const init = (fetchImpl.mock.calls[0]?.[1] ?? {}) as RequestInit;
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(JSON.stringify({ payload: { readiness: "ready", coverage: 0.94 } }));
+    const headers = init.headers as Record<string, string>;
+    expect(headers["X-CSRF-Token"]).toBe("csrf-1");
+    expect(headers["X-Organization-Id"]).toBe("org-1");
+  });
 });
