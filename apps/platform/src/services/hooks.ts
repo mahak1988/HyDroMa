@@ -107,13 +107,42 @@ export function useDeleteResource(type: ResourceType) {
   });
 }
 
-/** Advance a resource through a backend-enforced status workflow (projects, crop cycles). */
+/**
+ * Explicit client-side error for resource types that have no server transition
+ * route. The server exposes `POST /v1/resources/:type/:id/transition` only for
+ * `cropCycles` and `projects`; every other type used to surface as a silent 404
+ * round-trip and now fails fast HERE (NS-M-005 re-delivery of the lost
+ * NS-M-004 follow-up slice).
+ */
+export class TransitionNotSupportedError extends Error {
+  readonly code = "transition_not_supported";
+  readonly resourceType: ResourceType;
+  constructor(resourceType: ResourceType) {
+    super(
+      `transition_not_supported: "${resourceType}" has no server transition route (only cropCycles and projects)`,
+    );
+    this.name = "TransitionNotSupportedError";
+    this.resourceType = resourceType;
+  }
+}
+
+/**
+ * Advance a resource through a backend-enforced status workflow.
+ *
+ * Fail-fast guard: for every resource type other than `cropCycles`/`projects`
+ * the mutation rejects immediately with {@link TransitionNotSupportedError} —
+ * the API client method is never called and no 404 round-trip happens.
+ */
 export function useTransitionResource(type: ResourceType) {
   const api = useApi();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, to, ...extra }: { id: string; to: string; [key: string]: unknown }) =>
-      api.resources.transition(type, id, to, extra),
+    mutationFn: ({ id, to, ...extra }: { id: string; to: string; [key: string]: unknown }) => {
+      if (type !== "cropCycles" && type !== "projects") {
+        return Promise.reject(new TransitionNotSupportedError(type));
+      }
+      return api.resources.transition(type, id, to, extra);
+    },
     onSuccess: (_data, { id }) => {
       void client.invalidateQueries({ queryKey: ["resources", type] });
       void client.invalidateQueries({ queryKey: ["resources", type, id] });
