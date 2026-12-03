@@ -6,6 +6,184 @@ and this project adheres to [Semantic Versioning](https://semver.org/) from v1.0
 (the project is in `0.x` while capabilities are unverified).
 Dates are UTC.
 
+## [Unreleased] — 2026-12-03 — NOJIN SHIELD mission NS-M-005: S4/S6/S14/S15 first slices + S12 gap G4 closed + datasets `revisions` client namespace + NS-M-004 follow-up re-delivery (owner directive "موج بعدی را اجرا کن")
+
+### Added
+
+- **S6 — per-endpoint authorization matrix (first slice; finding L03).**
+  `scripts/security/check-authz-matrix.mjs` reuses the api-surface route chunker
+  to classify every route (access class, rate bucket, write gate, org scoping,
+  audit action) and fails closed on three drift rules: G1 no public WRITE-method
+  route outside the reviewed allowlist (the 4 auth lifecycle routes + the 2
+  POST-as-compute calculators), G2 a `requireWrite` route must be authenticated,
+  G3 every public route needs a limiter witness or a reviewed exception
+  (`/health` excepted). `--write` regenerates the committed
+  `security/nojin-shield/06-authorization/authorization-matrix.md` (153 routes:
+  10 public, 59 write-gated, 60 audited) — do not edit by hand. Wired as
+  `pnpm run security:authz-matrix` and into `test:arch`. Witness tests: 5,
+  including a negative fixture per rule and a closed-allowlist assertion that
+  runs the guardrail against the real repository census.
+- **S15 — verified restore & recovery drill (first slice; R-07 second half).**
+  `scripts/security/db-restore.mjs`: fail-closed `PRAGMA integrity_check`
+  verification, staged copy + atomic rename, no clobber without `--force`,
+  table-level row-count parity. `--drill` runs backup → restore-into-temp →
+  parity **against the live database** (backup↔restored equality alone would be
+  a byte-copy tautology) and never writes the live file. Wired as
+  `pnpm run security:restore` and into `test:arch`.
+  `security/nojin-shield/15-incident-response/incident-response-plan.md`
+  registers the severity ladder (program §۱۴), the roles (owner = incident
+  commander), playbooks PB-01…PB-06 and a drill log with real CLI evidence
+  (2026-12-03: drill PASS, parity equal, live file untouched). Witness tests: 5.
+- **S14 — failed-login security events + detection rules (first slice; F-08
+  detection half).** Every failed login in
+  `services/api/src/domains/identity.mjs` is audited as `auth.login.failed`
+  with a reason (`unknown_account` | `inactive_account` | `invalid_password`)
+  and the client IP — never the attempted password or the email text; the
+  account id is recorded only when the account exists; the 401 envelope is
+  unchanged (no user enumeration). `scripts/security/security-events.mjs`
+  (read-only, `pnpm run security:events`) classifies the audit trail into
+  security families, summarises a bounded window (`since` AND `until` — no
+  future leak), extracts failed-login samples and emits collector-ready JSON.
+  `security/nojin-shield/14-monitoring/detection-rules.md` registers
+  DR-01…DR-10 with triggers and first responses plus the measured KPI base
+  (60 of 153 routes audited, 43 of 59 write-gated; MTTD/MTTR deliberately not
+  computed — no invented numbers). Witness tests: 5 CLI + 4 API.
+- **S4 — security foundation controls (first slice).**
+  `security/nojin-shield/04-foundation/foundation-controls.md` documents the
+  base-control inventory with witnesses, the full documented `NOJIN_*`
+  environment surface (AS-14) and the dependency decision: the `[test]` PyPI
+  extras pinned exact (`pytest==9.0.2`, `httpx==0.28.1`) in
+  `engines/hydroma/pyproject.toml` and `engines/ai-workforce/pyproject.toml` —
+  closing the unpinned-PyPI SCA residual (F-02/R-02) for the exercised extras;
+  `[api]`/`[connect]`/`[raster]` stay unpinned by the recorded owner-gated
+  decision (program §۱۱). Validated by a real
+  `pip install -e "engines/hydroma[api,test]"` + full suite run.
+- **Integration — datasets `revisions` client namespace (the last recorded
+  backend↔client gap of the NS-M-004 audit).** `packages/api-client` gains the
+  typed `datasets.listRevisions(id)` (GET `/v1/datasets/:id/revisions`,
+  descending revision order) and `datasets.createRevision(id, { payload? })`
+  (POST, write-role gated, audited as `dataset.revision`, returns the created
+  `{ id, revision }` reference), plus the `DatasetRevision`,
+  `DatasetRevisionList`, `DatasetRevisionRef` and `DatasetRevisionCreateInput`
+  types exported from the package index. No UI was invented around the
+  endpoints — the typed namespace closes the backend↔client gap only, exactly
+  as the NS-M-004 wave report recorded it. Witness tests: 2 (api-client suite
+  7 → 9).
+- **Integration — `resources.transition` contract narrowed + `stac` client
+  namespace (NS-M-004 follow-up re-delivery).** `api.resources.transition` is
+  now typed `(type: "cropCycles" | "projects", …)` matching the only two server
+  transition routes (`/v1/resources/projects/:id/transition`,
+  `/v1/resources/cropCycles/:id/transition`), and the platform-app
+  `useTransitionResource` fail-fast guard (an explicit
+  `transition_not_supported` error for every other resource type instead of a
+  silent 404 round-trip, with its witness row in `Hooks.test.tsx`) is verified
+  locally (Hooks suite 4/4) and lands in the immediate follow-up push
+  (session tool budget) — until that push the remote tree does not contain
+  the guard. The client also gains the typed `stac.search` / `stac.collection`
+  namespace mirroring the real public routes (`GET /v1/stac/search`,
+  `GET /v1/stac/collections/:id`) alongside the already-landed
+  `HttpStacSearchPort` adapter — same transport, same scalar/comma
+  conventions.
+
+### Fixed
+
+- **S12 gap G4 — worker stderr volume (AC-13).**
+  `services/api/src/engine-execution.mjs`: worker stderr no longer shares the
+  8 MB stdout payload cap — it has its own cap
+  (`NOJIN_HYDROMA_STDERR_CAP_BYTES`, default 64 KB, minimum 1 KB), and the
+  failure paths where stdout carries nothing usable (non-zero exit without a
+  structured error, non-JSON stdout) surface a bounded stderr tail
+  (≤ 2048 chars + a `stderrTruncated` flag) so a crash is diagnosable without
+  ever persisting an unbounded stream. The S12 plan records the precision note
+  honestly: the old text overstated "logged server-side" — the stderr was
+  captured then discarded; both real surfaces (unbounded in-memory capture,
+  missing diagnosability) are closed. Witness tests: 3
+  (`engine-execution.test.mjs` now 12).
+
+### Changed
+
+- `package.json` (wiring only; the dependency tree is unchanged and
+  `pnpm-lock.yaml` untouched): `security:authz-matrix`, `security:restore`,
+  `security:events` commands; `test:arch` now runs the three new security
+  suites alongside secrets/SBOM/api-surface/backup (39 → 54 tests).
+
+### Attempted
+
+- **P1 — the one-step verbatim apply of `docs/workflows/verify.yml.proposed`
+  (blob `57c8eb4c…`) onto `.github/workflows/verify.yml`** attempted again on
+  2026-12-03 after the follow-up push, per the owner's standing directive.
+  Outcome: **refused — 403 "Resource not accessible by integration"** on
+  `POST /repos/mahak1988/HyDroMa/git/trees` — the 8th recorded workflow-write
+  403 (the integration still lacks the `workflows` scope for workflow-file
+  writes; regular file pushes on the same content succeed). No retry with
+  identical parameters. The byte-exact apply-ready workflow (proposal
+  verbatim: `permissions: contents: read`, `merge_group: types:
+  [checks_requested]`, the pnpm-12 install flag fix, `check:arch` +
+  `test:arch` gates, and the `hydroma-python` job) is preserved for the owner
+  and `docs/workflows/merge-queue-runbook.md` documents the two owner-side
+  settings that close the CI task: the workflow apply (manual edit or
+  granting the integration the `workflows` permission) and the Merge Queue
+  enablement (admin branch setting; the `checks_requested` trigger is already
+  in the proposed workflow).
+
+### Verification (local, 2026-12-03, Node 24.22.3 / pnpm 12.18.0 / Python 3.12.16)
+
+- `pnpm run test:arch` — 54 pass / 0 fail (base 39 → +5 authz, +5 restore,
+  +5 events). `pnpm run test:api` — 217 pass / 0 fail / 4 skipped (pre-existing
+  opt-in skips). `pnpm run test` (vitest) — 597 pass over 91 files including
+  the 2 revisions witness rows. `typecheck` green; `lint` 442 files, 0 warnings
+  / 0 errors; `check:boundaries` 610 files / 21 units OK; `check:arch` 44 files
+  OK; `check:tokens` 754 files OK; `check:apps` OK; `build:all` +
+  `check:bundle` OK; `pytest engines/hydroma/tests` 1548 passed and
+  `engines/ai-workforce` 99 passed (recorded on the NS-M-005 slices before the
+  docs pushes). The datasets-revisions, transition-narrowing and stac slices
+  were verified on the api-client subset (api-client vitest 9/9, typecheck)
+  with this push; the deferred transition-guard witness row was verified on
+  the platform Hooks suite (4/4) locally and lands with the follow-up push.
+
+## [Unreleased] — 2026-12-02 — NOJIN SHIELD mission NS-M-004 (retroactive record): S5 MFA second slice + S10 backup gate + integration-gap closure (owner directive "اقدامات مالک را برای مرحله آخر بگذارید…")
+
+### Added
+
+- **S10 first slice — verified SQLite backup gate (F-07 first half).**
+  `scripts/security/db-backup.mjs`: `VACUUM INTO` snapshot → `PRAGMA
+  integrity_check` on the copy (a failing copy is deleted, never counted) →
+  retention `--keep` (default 7) → DB path resolution mirrors `services/api`
+  (`NOJIN_DB` env, else `databases/api/nojin.db`). Wired as
+  `pnpm run security:backup` and into `test:arch` (+5 witness tests). At-rest
+  encryption remains open (F-07 second half, owner-gated infrastructure
+  decision) — recorded, never claimed.
+- **S5 second slice — MFA client surface (verified present on `main`,
+  2026-12-03).** `packages/api-client/src/mfa.ts` — `createMfaClient` over the
+  real `/v1/auth/mfa/{status,enroll,confirm,challenge,disable}` contract,
+  exported from the package index — and `packages/auth-client` `mfaPending` +
+  `completeMfaChallenge({ code | recoveryCode })`: a login that answers
+  `mfaRequired` keeps the session cookie but surfaces the challenge view (TOTP
+  input + optional recovery code + back-to-sign-in which logs out), and
+  `refresh()` detects a reloaded gated session via `mfa.status()`
+  (`enabled && !sessionMfaPassed`) so the user never lands in a console whose
+  every query 403s.
+- **Integration — STAC port wired (verified present on `main`, 2026-12-03).**
+  `packages/api-client/src/adapters/stac-search-port.ts`: `HttpStacSearchPort`
+  drives the real public routes through the shared transport — scalar params
+  verbatim, arrays joined with the STAC comma convention, fail-closed on an
+  empty collection id; the empty-stub era (`{items: []}` / `null`) is gone.
+  The port test asserts exact paths and param passthrough.
+
+### Honest delivery correction (re-recorded 2026-12-03)
+
+- The wave's "immediate follow-up push" for the remaining NS-M-004 slices was
+  lost with a recycled session — the claimed local commits never reached
+  `main`. Re-verified against the remote tree on 2026-12-03 and corrected
+  here: the MFA client surface and the STAC port **are** on `main`; the
+  `/platform/security` MFA enrol/confirm/disable UI card and the 16 i18n keys
+  × 13 locales **are not** and stay registered as the remaining S5 product
+  slice (backend, client module and session gate are in place, so the UI slice
+  has every surface it needs); the `resources.transition` narrowing, the
+  client `stac` namespace and the datasets `revisions` namespace are delivered
+  with the NS-M-005 entry above. Route↔client audit at the wave: 153 server
+  routes → 0 broken client references after these closures.
+
 ## [Unreleased] — 2026-12-02 — NOJIN SHIELD mission NS-M-003: S7 response security headers (first slice) + S12 engine security test plan (AC-13) + P1 apply attempt (owner directive "موج بعدی را اجرا کنید")
 
 ### Added
