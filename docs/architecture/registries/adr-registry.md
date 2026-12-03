@@ -36,6 +36,12 @@ Only the project owner may move a decision to `ACCEPTED`. Decisions not yet clos
 | ADR-0008 | Plugin shell | ACCEPTED | — |
 | ADR-0009 | Scope: field collection | ACCEPTED | — |
 | ADR-0010 | Unified platform sections | ACCEPTED | — |
+| ADR-0011 | Optional environmental connectors (`connect` package) | ACCEPTED | 2026-11-27 |
+| ADR-0012 | Master Blueprint adoption and repository standardization | ACCEPTED | 2026-11-28 |
+| ADR-0013 | AI Workforce governance layer; execution plane NOT_ACTIVE | ACCEPTED | 2026-11-29 |
+| ADR-0014 | MRV subsystem, Territory Registry and restoration gates | ACCEPTED | 2026-11-29 |
+| ADR-0015 | NOJIN SHIELD security architecture (stdlib-first controls) | ACCEPTED | 2026-12-02 |
+| ADR-0016 | Deployment baseline: one image, Fly.io target, Actions-driven releases | ACCEPTED | 2026-12-03 |
 
 > Verify current statuses against `docs/adr/README.md` (the source of truth); this table is a mirror.
 
