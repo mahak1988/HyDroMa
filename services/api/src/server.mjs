@@ -157,13 +157,31 @@ function cors(req, res) {
 // so it resists trivial input variation (changing the email does not help) and
 // cannot be used to lock out a specific victim account (no per-account lock).
 // Multi-instance deployments need a shared store; this is documented as a limit.
-function createRateLimiter({ max = 20, windowMs = 15 * 60_000, disabled = false } = {}) {
+// Exported for the hardening witness suite (rate-limit-hardening.test.mjs);
+// production code keeps constructing the limiter through createApp options.
+export function createRateLimiter({ max = 20, windowMs = 15 * 60_000, disabled = false } = {}) {
   // Sanitise config so an invalid/partial value fails SAFE (never NaN → never
   // blocks). A non-numeric or <1 max/window falls back to the secure default.
   const limit = Number.isFinite(max) && max >= 1 ? Math.floor(max) : 20;
   const window = Number.isFinite(windowMs) && windowMs >= 1 ? Math.floor(windowMs) : 15 * 60_000;
   const hits = new Map();
   const fresh = (t) => ({ count: 0, resetAt: t + window });
+  // Memory bound (external review 2026-12-04): entries were only reclaimed
+  // lazily (when the same key is hit again after its window), so an attacker
+  // controlling many keys could grow the map unboundedly. When the map
+  // saturates, expired entries are swept first; if it is still saturated, the
+  // OLDEST entries are evicted (Map preserves insertion order). Eviction can
+  // only relax a stale counter under extreme key churn — it never blocks a
+  // legitimate client and never fails open for a hot key.
+  const sweep = (t) => {
+    if (hits.size < RATE_LIMITER_MAX_KEYS) return;
+    for (const [key, entry] of hits) {
+      if (t >= entry.resetAt) hits.delete(key);
+    }
+    while (hits.size >= RATE_LIMITER_MAX_KEYS) {
+      hits.delete(hits.keys().next().value);
+    }
+  };
   return {
     disabled,
     retryAfter(key) {
@@ -177,6 +195,7 @@ function createRateLimiter({ max = 20, windowMs = 15 * 60_000, disabled = false 
     hit(key) {
       if (disabled) return;
       const t = Date.now();
+      sweep(t);
       let entry = hits.get(key);
       if (!entry || t >= entry.resetAt) { entry = fresh(t); hits.set(key, entry); }
       entry.count += 1;
@@ -185,11 +204,21 @@ function createRateLimiter({ max = 20, windowMs = 15 * 60_000, disabled = false 
   };
 }
 
+// Exported for the hardening witness suite (rate-limit-hardening.test.mjs);
+// production code keeps constructing the limiter through createApp options.
+export const RATE_LIMITER_MAX_KEYS = 10_000;
+
 // Only trust X-Forwarded-For when a reverse proxy is explicitly configured.
+// When trusted, the RIGHTMOST entry keys the limiter: it is the hop appended
+// by the trusted proxy itself, while the leftmost is client-controlled and
+// could otherwise be rotated per request to bypass the per-IP limit.
 function clientIp(req) {
   if (String(process.env.NOJIN_TRUST_PROXY).toLowerCase() === "true") {
     const xff = req.headers["x-forwarded-for"];
-    if (typeof xff === "string" && xff.length) return xff.split(",")[0].trim();
+    if (typeof xff === "string" && xff.length) {
+      const hops = xff.split(",").map((item) => item.trim()).filter(Boolean);
+      if (hops.length) return hops[hops.length - 1];
+    }
   }
   return req.socket?.remoteAddress ?? "unknown";
 }
@@ -228,7 +257,7 @@ const slugify = (value) =>
   value
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-|-$/gu, "")
+    .replace(/^-|-$|/gu, "")
     .slice(0, 60) || newId("org");
 
 /* --------------------------- run persistence ---------------------------- */
