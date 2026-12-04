@@ -3,25 +3,67 @@
  *
  * Passwords use scrypt with a per-user salt. Sessions are opaque random tokens;
  * only their SHA-256 hash is stored, so a database leak cannot be replayed.
+ *
+ * NS-M-006 hardening (owner-trustee wave, 2026-12-04):
+ * - scrypt cost parameters are now versioned by scheme prefix. New hashes are
+ *   written as `scrypt2$<salt>$<hash>` with N=2^17 (OWASP interactive floor);
+ *   the legacy `scrypt$<salt>$<hash>` format (Node defaults, N=2^14) is still
+ *   verified for every existing account and transparently re-hashed on the
+ *   next successful login (see passwordNeedsRehash + the identity login route).
+ * - `purgeExpiredSessions` lets the server sweep expired session rows instead
+ *   of relying solely on the lazy per-token delete in `readSession`.
  */
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 const KEYLEN = 64;
+// Legacy cost factors: Node defaults when scryptSync is called without N/r/p
+// (N=16384, r=8, p=1). Kept verbatim so pre-existing password rows verify.
+const SCRYPT_LEGACY = { N: 16384, r: 8, p: 1, maxmem: 67_108_864 };
+// scrypt2: OWASP 2025 interactive floor for scrypt (N=2^17, r=8, p=1).
+// Node's default maxmem (32 MB) is far below the 128*N*r working set this
+// profile needs (~134 MB), so an explicit maxmem is part of the profile —
+// omitting it would make every hash throw. NOJIN_SCRYPT_N lets a deployment
+// pin a different cost floor (minimum 16384) without code changes; the
+// memory cap scales with it.
+const SCRYPT_V2_N = Math.max(16384, Number(process.env.NOJIN_SCRYPT_N ?? 131072));
+const SCRYPT_V2 = { N: SCRYPT_V2_N, r: 8, p: 1, maxmem: Math.max(268_435_456, 128 * SCRYPT_V2_N * 8) };
 export const SESSION_COOKIE = "nojin_session";
 const SESSION_DAYS = 7;
 
 export function hashPassword(password) {
   const salt = randomBytes(16).toString("hex");
-  const hash = scryptSync(password, salt, KEYLEN).toString("hex");
-  return `scrypt$${salt}$${hash}`;
+  const hash = scryptSync(password, salt, KEYLEN, SCRYPT_V2).toString("hex");
+  return `scrypt2$${salt}$${hash}`;
 }
 
 export function verifyPassword(password, stored) {
   const [scheme, salt, hash] = String(stored).split("$");
-  if (scheme !== "scrypt" || !salt || !hash) return false;
-  const candidate = scryptSync(password, salt, KEYLEN);
+  const params = scheme === "scrypt2" ? SCRYPT_V2 : scheme === "scrypt" ? SCRYPT_LEGACY : null;
+  if (!params || !salt || !hash) return false;
+  const candidate = scryptSync(password, salt, KEYLEN, params);
   const expected = Buffer.from(hash, "hex");
   return candidate.length === expected.length && timingSafeEqual(candidate, expected);
+}
+
+/**
+ * True when the stored hash was produced by a weaker/legacy scheme and should
+ * be transparently re-hashed after the next successful password verification.
+ * Fail-closed: anything unparseable also reports "needs rehash" so a corrupt
+ * row is never treated as already-strong.
+ */
+export function passwordNeedsRehash(stored) {
+  return !String(stored).startsWith("scrypt2$");
+}
+
+/**
+ * Sweep expired session rows (NS-M-006). `readSession` deletes a session only
+ * when its own token is presented again, so tokens that are never replayed
+ * would otherwise stay in the table forever. Called by the server on an
+ * unref'd interval; also safe to call manually (tests, maintenance scripts).
+ * Returns the number of rows deleted.
+ */
+export function purgeExpiredSessions(db, nowIso = new Date().toISOString()) {
+  return db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(nowIso).changes;
 }
 
 export function createSession(db, userId, nowIso = new Date().toISOString()) {
