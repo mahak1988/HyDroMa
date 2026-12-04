@@ -1,0 +1,34 @@
+# Single-server path (ADR-0016, optional): any cheap VPS with Docker.
+# The image is pulled from GHCR; TLS is terminated by Caddy with automatic
+# certificates. Nothing is built on the server.
+# Requires a sibling .env: DOMAIN, NOJIN_ORIGINS, NOJIN_PLATFORM_OWNER_EMAILS.
+services:
+  app:
+    image: ghcr.io/mahak1988/hydroma:latest
+    restart: unless-stopped
+    environment:
+      NOJIN_DB: /data/nojin.db
+      NOJIN_COOKIE_SECURE: "true"
+      NOJIN_TRUST_PROXY: "true"
+      NOJIN_ORIGINS: ${NOJIN_ORIGINS}
+      NOJIN_PLATFORM_OWNER_EMAILS: ${NOJIN_PLATFORM_OWNER_EMAILS}
+    volumes:
+      - app_data:/data
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/config
+      - caddy_config:/data/caddy
+
+volumes:
+  app_data:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,36 @@
+# Fly.io deployment (ADR-0016) — the zero-administration, low-cost target.
+# One-time setup (any machine with flyctl; no Docker needed locally):
+#   fly apps create eco-nojin
+#   fly volumes create eco_nojin_data --size 1 --region fra
+#   fly secrets set NOJIN_PLATFORM_OWNER_EMAILS=... NOJIN_ORIGINS=https://eco-nojin.fly.dev
+# Deploy: `fly deploy --remote-only` or push to main with FLY_DEPLOY=true.
+app = "eco-nojin"
+primary_region = "fra"
+
+[build]
+  dockerfile = "infrastructure/deployment/Dockerfile"
+
+[env]
+  NOJIN_COOKIE_SECURE = "true"
+  NOJIN_TRUST_PROXY = "true"
+
+[http_service]
+  internal_port = 5180
+  force_https = true
+  auto_stop_machines = true
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 60
+    hard_limit = 100
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+[mounts]
+  source = "eco_nojin_data"
+  destination = "/data"

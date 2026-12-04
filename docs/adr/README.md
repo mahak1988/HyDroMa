@@ -36,6 +36,8 @@ Process:
 | [ADR-0012](./ADR-0012-master-blueprint-and-repo-standardization.md) | Master Blueprint adoption and repository standardization | ACCEPTED | 2026-11-28 |
 | [ADR-0013](./ADR-0013-ai-workforce-governance-layer.md) | AI Workforce governance layer (registry, permissions, hash-chained audit, policy, gateway contract); execution plane NOT_ACTIVE | ACCEPTED | 2026-11-29 |
 | [ADR-0014](./ADR-0014-mrv-territory-restoration.md) | MRV subsystem, Territory Registry and restoration-project gates in `services/api` | ACCEPTED | 2026-11-29 |
+| [ADR-0015](./ADR-0015-security-architecture.md) | NOJIN SHIELD security architecture: in-repo, stdlib-first controls for identity, API surface and DevSecOps | ACCEPTED | 2026-12-02 |
+| [ADR-0016](./ADR-0016-deployment-baseline.md) | Deployment baseline: one image, Fly.io target, Actions-driven releases | ACCEPTED | 2026-12-03 |
 | [ADR-DRAFT-UPSTREAM-001](./ADR-DRAFT-UPSTREAM-001-xclim.md) | Adopt xclim (climate indices) via original adapter | DRAFT — pending owner | 2026-11-21 |
 
 Technology-selection series (MapLibre, CesiumJS, pgSTAC, Hydromt-wflow, connectors) is
