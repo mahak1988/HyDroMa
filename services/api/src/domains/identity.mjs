@@ -83,6 +83,14 @@ export function registerIdentityRoutes() {
       return fail(res, 401, "invalid_credentials", "Email or password is incorrect.");
     }
     rate.reset(ip);
+    // NS-M-006 (owner-trustee wave): a successful login on a legacy `scrypt$`
+    // row transparently upgrades it to the scrypt2 cost floor (N=2^17). The
+    // check is inline on the stored scheme prefix (passwordNeedsRehash lives in
+    // auth.mjs for the maintenance scripts/tests); the plaintext is used only
+    // to re-derive the hash and is never stored.
+    if (!String(row.password_hash).startsWith("scrypt2$")) {
+      db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(password), row.id);
+    }
     db.prepare("UPDATE users SET last_active_at = ? WHERE id = ?").run(now(), row.id);
     const session = createSession(db, row.id);
     audit(db, { actorId: row.id, action: "auth.login", entity: "user", entityId: row.id });
