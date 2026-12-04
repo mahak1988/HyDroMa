@@ -298,3 +298,29 @@ the no-retry rule for 403s stands. What landed, all on 2026-12-05:
 Still open (unchanged from §11): owner-gated CI repair (`verify.yml.proposed`), the
 `security/ns-m-006-trustee-wave` re-port, the `feat/deployment-baseline` rebase, and
 the Phase H performance pass. PR #9 is closed as merged by this landing.
+
+### Post-landing verification record (appended 2026-12-05)
+
+- **Tree-hash equality:** the merged `main@9b50ce9` tree equals the PR-branch
+  `pr/role-rank-guard@fe8d141` tree exactly — `07a4c6a65a0bdc6bb174fa2a7f371040ffb806db`
+  on both sides. The rebase merge carried exactly the five reviewed commits and nothing
+  else (byte-level re-verification of the four fix blobs: 854df57 / 621359c / 283df9c /
+  745f74b).
+- **First-run flake, honestly classified:** the first post-landing suite run hit ONE
+  failure (`mfa.test.mjs:168`, expected 200 got 401). The mfa suite alone passed 11/11
+  and the immediate full-suite rerun was clean (232 / 228 / 0 / 4, 25.6 s). With the
+  merged tree byte-identical to the PR tree, this is the pre-existing TOTP 30-second
+  window-boundary race in the replay-guard row (the challenge code is computed as
+  `Date.now() + 31_000`, which across a wall-clock step boundary can fall outside the
+  ±1-step verification window) — a timing-sensitive test, not a regression introduced
+  by the landing.
+- **Phase J apply attempt under the new authorization (recorded once, not retried):**
+  applying `docs/workflows/verify.yml.proposed` → `.github/workflows/verify.yml`
+  returned **403 "Resource not accessible by integration"** — the ninth recorded
+  workflow-write refusal for this integration, now under the owner's main-only standing
+  instruction. §11 blocker 2 therefore remains owner-gated
+  (`docs/workflows/merge-queue-runbook.md` documents the two owner-side settings).
+- **Report-body fidelity:** this report's body (§1–§13) is byte-identical to
+  `exec/en-prod-001-workspace@1649afa` (0-line diff; one transcription normalisation
+  of the §4.1 defective-regex quote was caught by the blob check and reverted in
+  `ed8ca3d`); the discovery report landed byte-identical (blob d674a834).
