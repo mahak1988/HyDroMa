@@ -257,7 +257,7 @@ const slugify = (value) =>
   value
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-|-$|/gu, "")
+    .replace(/^-|-$/gu, "")
     .slice(0, 60) || newId("org");
 
 /* --------------------------- run persistence ---------------------------- */
