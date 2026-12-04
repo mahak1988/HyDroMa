@@ -6,7 +6,23 @@
 import { domainContext as D } from "./context.mjs";
 
 export function registerIdentityRoutes() {
-  const { ACT_CATEGORIES, ACT_TRANSITIONS, AGRI_CATEGORIES, AGRI_PRIORITIES, DEFAULT_ORIGINS, GatewayError, HYDROMA_READINESS_CONTRACT, IRRIGATION_MODEL, MAX_INPUT_BYTES, MAX_OUTPUT_BYTES, MAX_PROVENANCE_BYTES, MAX_UNITS_BYTES, MODEL_MAPPINGS, MODEL_REGISTRY, PART_TRANSITIONS, PORT, RESOURCE_TYPES, ROLE_RANK, RUN_TRANSITIONS, SENSITIVE_KEY, SESSION_COOKIE, TASK_TRANSITIONS, VERSION, WRITE_ROLES, actEvent, actView, allowedOrigins, assembleDataset, assertSafeGatewayUrl, assessView, attemptView, audit, byteLength, canonicalJson, canonicalize, clearedCookie, clientIp, computeReadiness, convertUnit, cookieSecure, cors, createHash, createHttpServer, createRateLimiter, createSession, database, db, destroySession, envObservationView, executeIrrigation, executeModel, fail, findSensitiveKey, hashJson, hashPassword, hashToken, isAllowedOrigin, isEmail, isoDate, json, limited, mapModelInput, membershipOf, membershipView, membershipsOf, newId, now, openDatabase, orgFrom, orgView, parseCookies, parseJson, partView, randomBytes, rate, readJson, readSession, releaseExecutionSlot, requireWrite, route, runGdd, runHargreavesEt0, runView, sessionCookie, slugify, soilObservationView, soilProfileView, stacContract, str, taskEvent, taskView, tryAcquireExecutionSlot, userView, validateEnvRecord, validateIrrigationInput, validateRunContext, validateTaskRefs, verifyPassword } = D;
+  const { ACT_CATEGORIES, ACT_TRANSITIONS, AGRI_CATEGORIES, AGRI_PRIORITIES, DEFAULT_ORIGINS, GatewayError, HYDROMA_READINESS_CONTRACT, IRRIGATION_MODEL, MAX_INPUT_BYTES, MAX_OUTPUT_BYTES, MAX_PROVENANCE_BYTES, MAX_UNITS_BYTES, MODEL_MAPPINGS, MODEL_REGISTRY, PART_TRANSITIONS, PORT, RESOURCE_TYPES, ROLE_RANK, RUN_TRANSITIONS, SENSITIVE_KEY, SESSION_COOKIE, TASK_TRANSITIONS, VERSION, WRITE_ROLES, actEvent, actView, allowedOrigins, assembleDataset, assertSafeGatewayUrl, assessView, attemptView, audit, byteLength, canonicalJson, canonicalize, clearedCookie, clientIp, computeReadiness, convertUnit, cookieSecure, cors, createHash, createHttpServer, createRateLimiter, createSession, database, db, destroySession, envObservationView, executeIrrigation, executeModel, fail, findSensitiveKey, hashJson, hashPassword, hashToken, isAllowedOrigin, isEmail, isoDate, json, limited, mapModelInput, membershipOf, membershipView, membershipsOf, newId, now, openDatabase, orgFrom, orgView, parseCookies, parseJson, partView, randomBytes, rate, readJson, releaseExecutionSlot, requireWrite, route, runGdd, runHargreavesEt0, runView, sessionCookie, slugify, soilObservationView, soilProfileView, stacContract, str, taskEvent, taskView, tryAcquireExecutionSlot, userView, validateEnvRecord, validateIrrigationInput, validateRunContext, validateTaskRefs, verifyPassword } = D;
+
+  // Role-assignment rank guard (external review 2026-12-04). Fail-closed rule
+  // for BOTH role-assignment routes (PATCH /v1/users/:id and PATCH
+  // /v1/organizations/:id/members/:mid):
+  //   (1) a caller cannot GRANT a role ranked above the caller's own role;
+  //   (2) a caller cannot MODIFY a membership ranked above the caller's own role.
+  // Only an owner can therefore create another owner; an admin can grant up to
+  // admin; a manager up to manager. Granting the caller's own rank stays
+  // allowed (owner→owner, admin→admin, manager→manager) so the sanctioned
+  // promotion flows (tenant-isolation suite) keep working unchanged.
+  const canAssignRole = (callerRole, targetCurrentRole, newRole) => {
+    const callerRank = ROLE_RANK[callerRole] ?? 0;
+    const targetRank = ROLE_RANK[targetCurrentRole] ?? 0;
+    const newRank = ROLE_RANK[newRole] ?? 0;
+    return newRank <= callerRank && targetRank <= callerRank;
+  };
 
   /* ------------------------------- auth -------------------------------- */
 
@@ -144,7 +160,7 @@ export function registerIdentityRoutes() {
 
   route("PATCH", /^\/v1\/organizations\/(?<id>[\w-]+)$/u, async (req, res, ctx) => {
     const membership = membershipOf(ctx.user.id, ctx.params.id);
-    if (!membership) return fail(res, 404, "not_found", "Organization not found.");
+    if (!membership) return fail(res, 404, "Organization not found.");
     if (!requireWrite(membership)) return fail(res, 403, "forbidden", "Your role cannot update this organization.");
     const body = await readJson(req);
     const name = str(body.name, 160);
@@ -157,7 +173,9 @@ export function registerIdentityRoutes() {
     const membership = membershipOf(ctx.user.id, ctx.params.id);
     if (!membership) return fail(res, 404, "not_found", "Organization not found.");
     const rows = db
-      .prepare("SELECT m.*, u.name, u.email FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = ? ORDER BY m.joined_at")
+      .prepare(
+        "SELECT m.*, u.name, u.email FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = ? ORDER BY m.joined_at",
+      )
       .all(ctx.params.id);
     return json(res, 200, {
       items: rows.map((row) => ({ ...membershipView(row), user: { id: row.user_id, name: row.name, email: row.email } })),
@@ -253,6 +271,13 @@ export function registerIdentityRoutes() {
     if (!ROLE_RANK[role]) return fail(res, 422, "invalid_role", "Unknown role.");
     const target = db.prepare("SELECT * FROM memberships WHERE id = ? AND org_id = ?").get(ctx.params.mid, ctx.params.id);
     if (!target) return fail(res, 404, "not_found", "Membership not found.");
+    // Role-assignment rank guard (external review 2026-12-04): ROLE_RANK existed
+    // but was never enforced here, so an admin could promote a member to owner
+    // — silent privilege escalation. Fail-closed: a caller can neither grant a
+    // role ranked above its own nor modify a membership ranked above its own.
+    if (!canAssignRole(membership.role, target.role, role)) {
+      return fail(res, 403, "forbidden", "Your role cannot assign this role.");
+    }
     db.prepare("UPDATE memberships SET role = ? WHERE id = ?").run(role, ctx.params.mid);
     audit(db, { orgId: ctx.params.id, actorId: ctx.user.id, action: "member.role", entity: "membership", entityId: ctx.params.mid, detail: { from: target.role, to: role } });
     return json(res, 200, membershipView(db.prepare("SELECT * FROM memberships WHERE id = ?").get(ctx.params.mid)));
@@ -344,7 +369,15 @@ export function registerIdentityRoutes() {
     if (role) {
       if (!ROLE_RANK[role]) return fail(res, 422, "invalid_role", "Unknown role.");
       const targetMembership = db.prepare("SELECT * FROM memberships WHERE user_id = ? AND org_id = ?").get(ctx.params.id, orgId);
-      if (targetMembership) db.prepare("UPDATE memberships SET role = ? WHERE id = ?").run(role, targetMembership.id);
+      if (targetMembership) {
+        // Same rank guard as PATCH /members/:mid (external review 2026-12-04):
+        // without it a manager could self-escalate to owner/admin on the shared
+        // org, because the only prior check was `requireWrite`.
+        if (!canAssignRole(writable.role, targetMembership.role, role)) {
+          return fail(res, 403, "forbidden", "Your role cannot assign this role.");
+        }
+        db.prepare("UPDATE memberships SET role = ? WHERE id = ?").run(role, targetMembership.id);
+      }
     }
     audit(db, { orgId, actorId: ctx.user.id, action: "user.update", entity: "user", entityId: ctx.params.id });
     return json(res, 200, userView(db.prepare("SELECT * FROM users WHERE id = ?").get(ctx.params.id)));
