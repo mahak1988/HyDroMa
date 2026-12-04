@@ -5,6 +5,7 @@ import { useI18n } from "@eco-nojin/i18n";
 import { useTheme } from "@eco-nojin/frontend-core/theme";
 import type { ThemeMode } from "@eco-nojin/frontend-core/theme";
 import { Button, Dropdown } from "@eco-nojin/ui";
+import { useRealSession } from "@eco-nojin/auth-client";
 import type { TranslationKey } from "@eco-nojin/i18n";
 import { NAV_SECTIONS } from "../../sections/manifest";
 import { Brand } from "../components/Brand";
@@ -147,8 +148,10 @@ export function PortalLayout() {
   const site = useSite();
   const { locale, t } = useI18n();
   const { pathname } = useLocation();
+  const { status, user } = useRealSession();
   const [open, setOpen] = useState(false);
   const drawerRef = useRef<HTMLDialogElement>(null);
+  const authenticated = status === "authenticated" && user != null;
 
   useEffect(() => {
     const dialog = drawerRef.current;
@@ -213,12 +216,22 @@ export function PortalLayout() {
             >
               {site.ui.contactCta}
             </Link>
-            <Link
-              to="/login"
-              className="hidden h-9 items-center rounded-md border border-border-strong bg-surface px-3 text-sm text-fg hover:bg-surface-2 xl:inline-flex"
-            >
-              {site.ui.login}
-            </Link>
+            {authenticated ? (
+              <Link
+                to="/profile"
+                className="hidden h-9 max-w-40 items-center truncate rounded-md border border-border-strong bg-surface px-3 text-sm text-fg hover:bg-surface-2 xl:inline-flex"
+                title={user.name}
+              >
+                {user.name}
+              </Link>
+            ) : (
+              <Link
+                to="/login"
+                className="hidden h-9 items-center rounded-md border border-border-strong bg-surface px-3 text-sm text-fg hover:bg-surface-2 xl:inline-flex"
+              >
+                {site.ui.login}
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => setOpen(true)}
@@ -378,9 +391,15 @@ export function PortalLayout() {
             <Link to="/contact" onClick={() => setOpen(false)} className="flex-1 rounded-md bg-primary px-3 py-2 text-center text-sm text-primary-fg">
               {site.ui.contactCta}
             </Link>
-            <Link to="/login" onClick={() => setOpen(false)} className="flex-1 rounded-md border border-border-strong px-3 py-2 text-center text-sm text-fg">
-              {site.ui.login}
-            </Link>
+            {authenticated ? (
+              <Link to="/profile" onClick={() => setOpen(false)} className="flex-1 truncate rounded-md border border-border-strong px-3 py-2 text-center text-sm text-fg">
+                {user.name}
+              </Link>
+            ) : (
+              <Link to="/login" onClick={() => setOpen(false)} className="flex-1 rounded-md border border-border-strong px-3 py-2 text-center text-sm text-fg">
+                {site.ui.login}
+              </Link>
+            )}
           </div>
         </nav>
       </dialog>
