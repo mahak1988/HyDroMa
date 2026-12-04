@@ -324,3 +324,46 @@ the Phase H performance pass. PR #9 is closed as merged by this landing.
   `exec/en-prod-001-workspace@1649afa` (0-line diff; one transcription normalisation
   of the §4.1 defective-regex quote was caught by the blob check and reverted in
   `ed8ca3d`); the discovery report landed byte-identical (blob d674a834).
+
+### Blocker-3 closure record (appended 2026-12-05)
+
+§11 blocker 3 — the re-port of `security/ns-m-006-trustee-wave` onto current main — is
+now **RESOLVED**, executed under the owner's main-only standing instruction with the
+same byte-exact method as PR #9 (the branch itself remains unmerged: stale base
+c440343, its tree still carries the hooks-part2 placeholder and the corrupted
+Hooks.test.tsx that main already repaired):
+
+- **`826f1d0` — the hardening port.** `auth.mjs` ported byte-exact from the branch
+  (versioned scrypt2 scheme: `hashPassword` writes `scrypt2$<salt>$<hash>` at the
+  OWASP interactive floor N=2^17 with a `NOJIN_SCRYPT_N` override and scaled maxmem;
+  every legacy `scrypt$` row still verifies; `passwordNeedsRehash` fail-closed;
+  `purgeExpiredSessions` in-process sweep). `identity.mjs` merged 3-way against base
+  c440343 — the branch's 8-line rehash-on-login hook after `rate.reset(ip)`; main's
+  ROLE_RANK guard and S14 failed-login audit preserved (diff vs main = exactly 8
+  insertions). `scripts/security/purge-sessions.mjs` + witness suite (fail-closed
+  sweep, `--dry-run` / `--db`), wired as `pnpm run security:sessions` and into
+  `test:arch`. `services/api/tests/auth-hardening.test.mjs` — 6 witness rows.
+  `package.json` ported byte-exact (wiring only). Local evidence on this exact
+  content (fresh clone, `:memory:` DB): full API suite **238 tests / 234 pass /
+  0 fail / 4 skipped** (228 + 6 = 234, arithmetic consistent); purge witness 3/3;
+  full test:arch chain **57/57** (54 + 3); auth-hardening 6/6 + role-rank-guard 7/7
+  + rate-limit-hardening 4/4. Suite duration grew 25.6 s → 115.5 s — the scrypt2
+  N=2^17 cost floor now applies to every seeded registration; expected and desired.
+  Post-push blob verification on the pulled tree: all five ported files byte-equal
+  to the branch blobs; `identity.mjs` byte-equal to the 3-way merge result
+  (`36f8b64`).
+- **`fbaaabd` — Dependabot config.** `.github/dependabot.yml` ported byte-exact from
+  the branch (the .github write succeeded — unlike the workflow-scope-blocked
+  verify.yml apply). **Dependabot is confirmed active on first run:** 11 open update
+  PRs (#10–#20 — actions/checkout, pnpm/action-setup, actions/setup-python; pytest
+  and httpx in both engines; maplibre-gl, react-router-dom, @deck.gl/core,
+  @playwright/test, vitest). Per the config's own policy these are reviewable PRs
+  only — no auto-merge; merge decisions are the owner's. Note: the github-actions
+  bumps target `.github/workflows/verify.yml`, which still carries the broken
+  Install step until blocker 2 (owner-gated workflow apply) is resolved.
+
+**Updated §11 blocker board:** 1 RESOLVED (PR #9 merged · addendum item 1),
+3 RESOLVED (this record), 2 owner-gated (workflow apply — nine recorded 403s,
+no retry), 4 open (`feat/deployment-baseline` rebase + readiness-contract run),
+5 open (performance + platform-suite re-run). Scientific VALIDATED decisions and
+the merge-queue enablement remain owner-gated by design.
