@@ -54,7 +54,7 @@ server.mjs    sec-src 621359c8e8272c1d7713cb49a6f90e3226a70cdf  == PR HEAD  (ide
 
 Both hashes match the ones cited in the PR's correction commits (`4aaa058`, `fe8d141`),
 which themselves repaired two transcription defects (a dropped `readSession` binding +
-`"not_found"` argument, and a stray empty alternation `/^-|-$/gu` in slugify's regex).
+`"not_found"` argument, and a stray empty alternation `/^-|-$|/gu` in slugify's regex).
 **Verdict: the port is faithful; the branch is safe to merge from a content-equality
 standpoint.**
 
