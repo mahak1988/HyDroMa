@@ -1,0 +1,42 @@
+# Dependabot configuration (NS-M-006 owner-trustee wave, 2026-12-04).
+# The review found the repository has no automated dependency-update flow:
+# pnpm-lock.yaml is frozen by policy and PyPI extras are pinned exact, but
+# nothing proposes the updates that keep the pinned floor moving. These
+# ecosystems produce reviewable PRs only — no auto-merge; every PR still
+# passes the full verify gate and the owner decides.
+version: 2
+updates:
+  # Node / pnpm workspace root (covers apps/*, packages/*, services/* via the
+  # single frozen pnpm-lock.yaml).
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels: ["dependencies"]
+    commit-message:
+      prefix: "deps"
+
+  # HyDroMA scientific engine (Python; pyproject.toml with pinned [test] extras).
+  - package-ecosystem: "pip"
+    directory: "/engines/hydroma"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels: ["dependencies"]
+
+  # AI workforce engine (Python).
+  - package-ecosystem: "pip"
+    directory: "/engines/ai-workforce"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    labels: ["dependencies"]
+
+  # GitHub Actions used by .github/workflows/*.yml (verify.yml).
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    labels: ["dependencies"]
