@@ -43,7 +43,7 @@ test or build runs.
 ## 3. The exact patch (already reviewed and on main)
 
 `docs/workflows/verify.yml.proposed` (landed earlier, byte-verified — the earlier
-`branches: ain]` reading was a display-layer artifact; the octal dump and YAML
+`branches: ain]` reading was a display-layer artifact; the octal dump and TOML/YAML
 parse confirm `branches: [main]` byte-exact):
 
 - Install step fixed: `run: pnpm install --frozen-lockfile` (flags dropped; frozen
