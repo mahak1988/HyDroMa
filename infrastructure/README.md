@@ -27,7 +27,7 @@ on a persistent volume.
 | Path | Cost class | Who runs it | Notes |
 |---|---|---|---|
 | **Fly.io** (primary) | ≈ $2–4/month; ~$0 when auto-stopped | GitHub Actions → Fly remote builder | TLS + domain built in; volume for SQLite |
-| **VPS + compose** | ≈ $5/month | one-time `docker compose up -d` | Caddy auto-TLS; needs the GHCR image or a build |
+| **VPS + compose** | ≈ $5/month | one-time `docker compose up -d` | Caddy auto-TLS; builds the committed Dockerfile on first run (no GHCR image exists — EN-RELEASE-002 baseline, 2026-12-05) |
 | **Local run** | $0 | `pnpm run build:all && pnpm start` + `node services/api/src/server.mjs` | verified end-to-end on 2026-12-03 |
 
 ### A — Fly.io (recommended baseline; no server, no local Docker)
@@ -46,7 +46,9 @@ engine gateway (`NOJIN_HYDROMA_URL`), not inside this image.
 ### B — Single VPS (when more resources are needed)
 
 ```bash
-# on the VPS, after DNS A-record
+# on the VPS, after DNS A-record — repository checkout required (this repo has
+# no published GHCR image; the first `up` builds the committed Dockerfile and
+# tags it locally, later runs reuse it)
 echo 'DOMAIN=app.example.com' > .env
 echo 'NOJIN_ORIGINS=https://app.example.com' >> .env
 echo 'NOJIN_PLATFORM_OWNER_EMAILS=owner@example.com' >> .env

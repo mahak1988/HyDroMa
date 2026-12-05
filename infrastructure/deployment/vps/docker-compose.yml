@@ -1,9 +1,17 @@
 # Single-server path (ADR-0016, optional): any cheap VPS with Docker.
-# The image is pulled from GHCR; TLS is terminated by Caddy with automatic
-# certificates. Nothing is built on the server.
-# Requires a sibling .env: DOMAIN, NOJIN_ORIGINS, NOJIN_PLATFORM_OWNER_EMAILS.
+# The app image is built on the server from the committed Dockerfile — GHCR
+# has no published image for this repository (measured 2026-12-05, EN-RELEASE-002
+# baseline: Packages 0, no image-publish workflow). The first `docker compose up`
+# builds and tags the local image; later runs reuse it. If the owner later
+# publishes the GHCR image, `docker compose pull` fetches it explicitly.
+# TLS is terminated by Caddy with automatic certificates.
+# Requires the repository checkout (this file lives in it) and a sibling .env:
+# DOMAIN, NOJIN_ORIGINS, NOJIN_PLATFORM_OWNER_EMAILS.
 services:
   app:
+    build:
+      context: ../../..
+      dockerfile: infrastructure/deployment/Dockerfile
     image: ghcr.io/mahak1988/hydroma:latest
     restart: unless-stopped
     environment:
