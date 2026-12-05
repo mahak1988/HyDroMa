@@ -9,10 +9,13 @@
  * multi-instance deployment needs a shared coordinator (documented limitation).
  */
 import { spawn } from "node:child_process";
-import { resolve } from "node:path";
+// S-1 (EN-RELEASE-002): the default interpreter is resolved by the shared,
+// platform-aware discovery contract (explicit NOJIN_HYDROMA_PYTHON → active
+// VIRTUAL_ENV → engines/hydroma/.venv with POSIX and Windows layouts → system
+// python3/python) instead of the hardcoded Windows-only venv layout.
+import { HYDROMA_ENGINE_DIR, defaultHydromaPython } from "./python-discovery.mjs";
 
-const ENGINE_DIR = resolve(process.cwd(), "engines/hydroma");
-const PYTHON = process.env.NOJIN_HYDROMA_PYTHON || resolve(ENGINE_DIR, ".venv/Scripts/python.exe");
+const ENGINE_DIR = HYDROMA_ENGINE_DIR;
 const DEFAULT_TIMEOUT_MS = Number(process.env.NOJIN_HYDROMA_EXEC_TIMEOUT_MS ?? 30000);
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 // S12 gap G4 hardening (NS-M-005): worker stderr is diagnostic-only and must
@@ -61,7 +64,7 @@ export async function executeModel({
   input,
   runId,
   timeoutMs = DEFAULT_TIMEOUT_MS,
-  python = PYTHON,
+  python = defaultHydromaPython(),
   args = ["-m", "hydroma.exec_worker"],
   env = defaultEnv(),
   maxOutputBytes = MAX_OUTPUT_BYTES,
