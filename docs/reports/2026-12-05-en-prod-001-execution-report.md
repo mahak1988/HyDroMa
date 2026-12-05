@@ -367,3 +367,38 @@ Hooks.test.tsx that main already repaired):
 no retry), 4 open (`feat/deployment-baseline` rebase + readiness-contract run),
 5 open (performance + platform-suite re-run). Scientific VALIDATED decisions and
 the merge-queue enablement remain owner-gated by design.
+
+### Final-phase record (appended 2026-12-05)
+
+Blocker 4 — the `feat/deployment-baseline` rebase — is now **RESOLVED**: the branch's
+deployment baseline (ADR-0016) was ported byte-exact onto main as `0962f459` (10/10
+file blobs byte-equal to the branch blobs; merge-base 310c5296 — main touched none of
+the ten files since it; the branch itself remains untouched and unmerged). Live
+entrypoint contract verification on the pushed tree: API pinned to 127.0.0.1:8000,
+unified host on PORT, `/api/health` via the proxy 200, SPA 200, `/brand/` 200;
+`fly.toml` parses as valid TOML (7 sections).
+
+Continuation-mission completion records:
+`docs/reports/2026-12-05-en-prod-001-final-acceptance.md` (ten-item evidence table;
+classification READY_FOR_STAGING — a proposal against the mission scale, not a
+production approval), `docs/reports/2026-12-05-ci-completion-report.md` (root cause
+reproduced exactly; proposed patch verified locally step-by-step; apply owner-gated —
+nine recorded 403s, none retried; real runs #195–#197 red), and
+`docs/reports/2026-12-05-dependabot-approval-review.md` (all 11 open PRs diffed at
+their merge-bases and their relevant suites actually run in isolated worktrees; one
+gate breaker found — maplibre-gl 6.20.0 vs the byte-exact worker vendoring guard —
+and its mechanical remediation proven: refresh the vendored worker, 2/2 guard +
+598/598 + build ok; no auto-merge performed).
+
+One further defect found and repaired in this phase, with a regression witness: the
+portal header rendered "Sign in" unconditionally, so signed-in users saw a stale link
+after registration and after a full reload (`eb6b1db` — PortalLayout now consumes
+`useRealSession()`; 3-row witness in
+`apps/platform/tests/unit/public/PortalLayoutHeader.test.tsx`; full suite 601/601,
+598 baseline + 3 new rows, arithmetic consistent; live browser re-verification after
+rebuild: header shows the account link, zero page errors).
+
+**Blocker board now:** 1 RESOLVED, 3 RESOLVED, 4 RESOLVED, 2 owner-gated (workflow
+apply — nine recorded 403s, no retry), 5 open (performance + platform-suite re-run).
+Scientific VALIDATED decisions and merge-queue enablement remain owner-gated by
+design.
