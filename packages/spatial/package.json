@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@deck.gl/aggregation-layers": "9.4.1",
-    "@deck.gl/core": "9.4.1",
+    "@deck.gl/core": "9.4.2",
     "@deck.gl/layers": "9.4.1",
     "@eco-nojin/domain-types": "workspace:*",
     "@types/geojson": "7946.0.16",
