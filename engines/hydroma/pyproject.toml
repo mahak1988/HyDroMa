@@ -18,7 +18,7 @@ dependencies = []
 # program §۱۱ tool-selection decision and stays owner-gated (registered
 # residual, security/nojin-shield/04-foundation/foundation-controls.md).
 api = ["fastapi", "uvicorn[standard]", "httpx"]
-test = ["pytest==9.0.2", "httpx==0.28.1"]
+test = ["pytest==9.0.2", "httpx==0.29.0"]
 # Optional environmental-data connectors (Phase 3.96). The scientific core
 # never imports these; they are only needed to run live acquisition.
 connect = ["httpx", "pystac"]
