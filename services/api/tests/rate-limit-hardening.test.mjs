@@ -11,6 +11,10 @@
  *      trusted, so rotating the client-controlled leftmost hop can no longer
  *      bypass the per-IP limiter. Without a trusted proxy XFF is ignored.
  * Run: node --test services/api/tests/rate-limit-hardening.test.mjs
+ *
+ * Deterministic clock (rate-limit-test-determinism): the sweep row freezes
+ * Date.now() via t.mock and advances it explicitly instead of racing a real
+ * setTimeout sleep under CI load. t.mock restores the clock when the test ends.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -32,12 +36,14 @@ test("limiter: the key map is bounded under unique-key churn (no unbounded growt
   assert.equal(limiter.retryAfter(`k${RATE_LIMITER_MAX_KEYS + 499}`) !== null, true, "retained newest key must still throttle");
 });
 
-test("limiter: expired entries are swept when the map saturates", async () => {
+test("limiter: expired entries are swept when the map saturates", async (t) => {
+  let value = 1_700_000_000_000;
+  t.mock.method(Date, "now", () => value);
   const limiter = createRateLimiter({ max: 1, windowMs: 40 });
   for (let i = 0; i < RATE_LIMITER_MAX_KEYS; i += 1) {
     limiter.hit(`a${i}`);
   }
-  await new Promise((r) => setTimeout(r, 80)); // windows elapse
+  value += 80; // windows elapse — explicit, no real sleep
   for (let i = 0; i < 50; i += 1) {
     limiter.hit(`b${i}`); // triggers the sweep on a saturated map
   }
