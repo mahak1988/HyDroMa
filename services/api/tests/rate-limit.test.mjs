@@ -2,6 +2,11 @@
  * Phase 3 — Rate limiting (SEC-03) verification.
  * In-process per-IP limiter; thresholds injected via createApp options (no prod
  * bypass). Run: node --test services/api/tests/rate-limit.test.mjs
+ *
+ * Deterministic clock (rate-limit-test-determinism): the limiter reads
+ * Date.now() inside hit()/retryAfter(), so the window rows freeze the clock
+ * via t.mock and advance it explicitly instead of racing real setTimeout
+ * sleeps under CI load. t.mock restores the real clock when the test ends.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -37,6 +42,12 @@ async function post(base, path, body) {
   });
 }
 
+function fakeClock(t) {
+  let value = 1_700_000_000_000;
+  t.mock.method(Date, "now", () => value);
+  return { advance: (ms) => { value += ms; } };
+}
+
 test("login: failed attempts are throttled after the threshold with Retry-After", async (t) => {
   const { base, db } = await makeApp(t, { max: 3, windowMs: 60_000 });
   seedUser(db, "alice@rl.local");
@@ -66,13 +77,16 @@ test("login: a successful login resets the failure counter", async (t) => {
 });
 
 test("login: the window resets after it elapses (no permanent lockout)", async (t) => {
-  const { base, db } = await makeApp(t, { max: 2, windowMs: 300 });
+  const clock = fakeClock(t);
+  const { base, db } = await makeApp(t, { max: 2, windowMs: 60_000 });
   seedUser(db, "carol@rl.local");
+  // All three attempts land on the same frozen instant, so the 429 can no
+  // longer depend on how fast the requests really execute under load.
   await post(base, "/v1/auth/login", { email: "carol@rl.local", password: "wrong-pass-x" });
   await post(base, "/v1/auth/login", { email: "carol@rl.local", password: "wrong-pass-x" });
   const blocked = await post(base, "/v1/auth/login", { email: "carol@rl.local", password: "wrong-pass-x" });
   assert.equal(blocked.status, 429);
-  await new Promise((r) => setTimeout(r, 400)); // window (300ms) elapses
+  clock.advance(61_000); // window (60s) elapses — explicit, no real sleep
   const after = await post(base, "/v1/auth/login", { email: "carol@rl.local", password: "wrong-pass-x" });
   assert.equal(after.status, 401, "window reset clears the throttle");
 });
