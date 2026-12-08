@@ -130,6 +130,23 @@ describe("api client transport", () => {
     await expect(api.users.get("u1")).rejects.toMatchObject({ code: "timeout" });
   });
 
+  it("notifies onUnauthorized exactly once on 401 and does not retry", async () => {
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+      jsonResponse(401, { error: { code: "unauthorized", message_key: "errors.unauthorized" } }),
+    );
+    const onUnauthorized = vi.fn();
+    const api = createApiClient({
+      baseUrl: base,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      onUnauthorized,
+      retry: { attempts: 2, baseDelayMs: 1 },
+      sleep: async () => undefined,
+    });
+    await expect(api.users.list({})).rejects.toMatchObject({ status: 401 });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it("lists dataset revisions through the typed namespace", async () => {
     const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
       jsonResponse(200, {
