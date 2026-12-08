@@ -28,6 +28,12 @@ raster = ["rasterio"]
 where = ["."]
 include = ["hydroma*"]
 
+# PEP 561 (EN-MASTER-001): the inline-types claim ships as a py.typed marker
+# inside the package; without this package-data entry a rebuilt wheel would
+# silently drop the marker again (witnessed by tests/test_packaging.py).
+[tool.setuptools.package-data]
+hydroma = ["py.typed"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
