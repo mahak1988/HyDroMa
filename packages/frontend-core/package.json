@@ -11,7 +11,7 @@
     "./permission": "./src/permission.tsx"
   },
   "dependencies": {
-    "@tanstack/react-query": "5.108.0"
+    "@tanstack/react-query": "5.108.6"
   },
   "peerDependencies": {
     "@eco-nojin/i18n": "workspace:*",
